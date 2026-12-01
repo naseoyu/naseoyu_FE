@@ -126,6 +126,11 @@ export interface CustomAnalysisResult {
     impactEstimate: string;
     actionDetail: string;
   }>;
+  forecast25Data?: {
+    hasExtractedForecast: boolean;
+    periods: ForecastPeriodMeta[];
+    matrix: Record<number, Record<ForecastPeriodKey, number>>;
+  };
   generatedAt?: string;
   modelUsed?: string;
 }
@@ -167,3 +172,35 @@ export interface AdditionalAnalysisPayload {
 
 // Screen Routing
 export type ServicePage = 'landing' | 'upload' | 'analysis_loading' | 'dashboard_preview';
+
+// 25-item / 12-item Annual Cost Forecast Matrix Types
+export type ForecastUnitMode = 'won' | 'eok';
+
+export interface ForecastPeriodMeta {
+  key: 'yMinus1' | 'y0' | 'yPlus1' | 'yPlus2' | 'yPlus3' | 'yPlus4';
+  label: string;
+  startDate: string; // 기초 (YYYY-MM-DD)
+  endDate: string;   // 기말 (YYYY-MM-DD)
+  months: number;    // 사용개월수
+}
+
+export type ForecastPeriodKey = ForecastPeriodMeta['key'];
+
+export interface ForecastCostItemMeta {
+  itemNumber: number;
+  name: string;
+  group12Number: number;
+  group12Name: string;
+  color: string;
+}
+
+export interface ForecastCostRow {
+  itemNumber: number;
+  name: string;
+  values: Record<ForecastPeriodKey, number>;
+  total: number;
+  monthlyAvg: number;
+  color: string;
+  subLabel?: string;
+}
+

@@ -371,7 +371,39 @@ ${CORE_TAXONOMY_CONTEXT}
    - 문서에 존재하지 않고(X) 사용자가 추정치 반영을 체크한 항목은 제시된 추정치를 반영하여 산출하되 "추정치 반영"임을 명시하세요.
    - 문서에 존재하지 않고(X) 추정치 반영이 미체크된 항목은 임의로 0원 추정하지 말고 "미입력/산정 제외"로 구분하세요.
 3. 데이터 무결성 원칙: 문서에 명시되지 않은 조건부 비용을 임의로 0원 처리하지 말고 미입력/검토 필요 항목은 명확히 구분하세요.
-4. 모든 텍스트는 전문적인 한국어 엔터프라이즈 B2B FinOps 어조로 작성하세요.
+4. [25개 세부 항목 연차별 원가 표(forecast25Data) 추출 규칙]
+   업로드된 문서에 포함된 25개 세부 비용 항목별 연차별(Y-1년차, Y년, Y+1년, Y+2년, Y+3년, Y+4년) 금액을 원(KRW) 단위 정수로 정확히 추출하여 forecast25Data에 채우세요.
+   - 25개 항목 번호 및 정확한 명칭:
+     1. 전력료
+     2. 인터넷전용회선서비스
+     3. 연료비_발전기
+     4. 상수도_식수
+     5. 공업용수_냉각
+     6. 감가상각비_GPU_System
+     7. 감가상각비_DC구축
+     8. 감가상각비_Fit-out공사
+     9. 감가상각비_액체냉각구축
+     10. 인건비_정규직
+     11. 외주용역비_시설운영
+     12. 외주용역비_NW운영
+     13. 수선유지비_건물
+     14. 수선유지비_기타
+     15. 수선유지비_전원설비
+     16. 수선유지비_환경설비
+     17. 수선유지비_NW설비
+     18. 수선유지비_제조사유지보수
+     19. 수선유지비_액체냉각
+     20. 소모품비_시설운영
+     21. 소모품비_NW운영
+     22. 지급수수료_센터운영
+     23. 지급수수료_인증검사
+     24. 보험료
+     25. 세금과공과
+   - 문서의 표에 기초(startDate), 기말(endDate), 사용개월수(months)가 있으면 그대로 추출하고, 없으면 사용자 입력 가동 시점/기간 또는 표준 회계연도 기준으로 채우세요.
+   - 문서가 억 원/백만 원/천 원/USD(1,300원 기준) 단위인 경우 반드시 원(KRW) 단위 정수로 환산하세요.
+   - 문서에 해당 항목이 없거나 "-" 또는 0인 경우 0으로 반환하세요.
+   - 문서에서 실제 수치 데이터를 1건 이상 추출했으면 hasExtractedForecast를 true로, 수치 표를 찾을 수 없으면 false로 반환하세요.
+5. 모든 텍스트는 전문적인 한국어 엔터프라이즈 B2B FinOps 어조로 작성하세요.
 `;
 
       parts.push({ text: promptText });
@@ -381,7 +413,7 @@ ${CORE_TAXONOMY_CONTEXT}
         contents: { parts },
         config: {
           systemInstruction:
-            '당신은 AI 데이터센터 FinOps 및 인프라 비용 감사 전문가입니다. 사용자가 업로드한 복수의 문서와 구체적인 분석 요청 사항(예: 기간 한정, 특정 비용 항목 집중 분석, 문서 비교 등)을 정확히 반영해 구조화된 JSON 분석 결과를 반환하세요.',
+            '당신은 AI 데이터센터 FinOps 및 인프라 비용 감사 전문가입니다. 사용자가 업로드한 복수의 문서와 구체적인 분석 요청 사항(예: 기간 한정, 특정 비용 항목 집중 분석, 문서 비교 등)을 정확히 반영해 구조화된 JSON 분석 결과와 25개 세부 비용 항목 연차별 원가 데이터를 반환하세요.',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -451,6 +483,45 @@ ${CORE_TAXONOMY_CONTEXT}
                   required: ['title', 'impactEstimate', 'actionDetail'],
                 },
               },
+              forecast25Extraction: {
+                type: Type.OBJECT,
+                description: '업로드된 문서에서 추출한 25개 세부 비용 항목별 6개 연차 원가 데이터',
+                properties: {
+                  hasExtractedForecast: { type: Type.BOOLEAN },
+                  periods: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        key: { type: Type.STRING, description: 'yMinus1, y0, yPlus1, yPlus2, yPlus3, yPlus4 중 하나' },
+                        label: { type: Type.STRING },
+                        startDate: { type: Type.STRING },
+                        endDate: { type: Type.STRING },
+                        months: { type: Type.INTEGER },
+                      },
+                      required: ['key', 'label', 'startDate', 'endDate', 'months'],
+                    },
+                  },
+                  items: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        itemNumber: { type: Type.INTEGER },
+                        name: { type: Type.STRING },
+                        yMinus1: { type: Type.NUMBER },
+                        y0: { type: Type.NUMBER },
+                        yPlus1: { type: Type.NUMBER },
+                        yPlus2: { type: Type.NUMBER },
+                        yPlus3: { type: Type.NUMBER },
+                        yPlus4: { type: Type.NUMBER },
+                      },
+                      required: ['itemNumber', 'name', 'yMinus1', 'y0', 'yPlus1', 'yPlus2', 'yPlus3', 'yPlus4'],
+                    },
+                  },
+                },
+                required: ['hasExtractedForecast', 'periods', 'items'],
+              },
             },
             required: [
               'appliedScopeLabel',
@@ -460,16 +531,104 @@ ${CORE_TAXONOMY_CONTEXT}
               'itemInsights',
               'documentInsights',
               'recommendations',
+              'forecast25Extraction',
             ],
           },
         },
       });
 
       const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText);
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+
+      // Normalize extracted 25-item forecast into dashboard-ready structure
+      const defaultPeriods = [
+        { key: 'yMinus1', label: 'Y-1년차', startDate: '2026-01-01', endDate: '2026-09-30', months: 9 },
+        { key: 'y0', label: 'Y년', startDate: '2026-10-01', endDate: '2027-09-30', months: 12 },
+        { key: 'yPlus1', label: 'Y+1년', startDate: '2027-10-01', endDate: '2028-09-30', months: 12 },
+        { key: 'yPlus2', label: 'Y+2년', startDate: '2028-10-01', endDate: '2029-09-30', months: 12 },
+        { key: 'yPlus3', label: 'Y+3년', startDate: '2029-10-01', endDate: '2030-09-30', months: 12 },
+        { key: 'yPlus4', label: 'Y+4년', startDate: '2030-10-01', endDate: '2031-09-30', months: 12 },
+      ];
+
+      const extraction = parsed.forecast25Extraction as
+        | {
+            hasExtractedForecast?: boolean;
+            periods?: Array<{
+              key?: string;
+              label?: string;
+              startDate?: string;
+              endDate?: string;
+              months?: number;
+            }>;
+            items?: Array<{
+              itemNumber?: number;
+              yMinus1?: number;
+              y0?: number;
+              yPlus1?: number;
+              yPlus2?: number;
+              yPlus3?: number;
+              yPlus4?: number;
+            }>;
+          }
+        | undefined;
+
+      const normalizedPeriods = defaultPeriods.map((dp, idx) => {
+        const matched =
+          extraction?.periods?.find((p) => p.key === dp.key) ??
+          extraction?.periods?.[idx];
+        return {
+          key: dp.key,
+          label: matched?.label?.trim() || dp.label,
+          startDate: matched?.startDate?.trim() || dp.startDate,
+          endDate: matched?.endDate?.trim() || dp.endDate,
+          months:
+            typeof matched?.months === 'number' && matched.months >= 0
+              ? Math.round(matched.months)
+              : dp.months,
+        };
+      });
+
+      const normalizedMatrix: Record<number, Record<string, number>> = {};
+      let nonZeroCount = 0;
+      const toWonInt = (v: unknown) => {
+        const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 0;
+        return n > 0 ? n : 0;
+      };
+
+      for (let i = 1; i <= 25; i++) {
+        const item = extraction?.items?.find((it) => Number(it.itemNumber) === i);
+        const row = {
+          yMinus1: toWonInt(item?.yMinus1),
+          y0: toWonInt(item?.y0),
+          yPlus1: toWonInt(item?.yPlus1),
+          yPlus2: toWonInt(item?.yPlus2),
+          yPlus3: toWonInt(item?.yPlus3),
+          yPlus4: toWonInt(item?.yPlus4),
+        };
+        if (
+          row.yMinus1 > 0 ||
+          row.y0 > 0 ||
+          row.yPlus1 > 0 ||
+          row.yPlus2 > 0 ||
+          row.yPlus3 > 0 ||
+          row.yPlus4 > 0
+        ) {
+          nonZeroCount += 1;
+        }
+        normalizedMatrix[i] = row;
+      }
+
+      const forecast25Data = {
+        hasExtractedForecast: Boolean(extraction?.hasExtractedForecast) && nonZeroCount > 0,
+        periods: normalizedPeriods,
+        matrix: normalizedMatrix,
+      };
+
+      const { forecast25Extraction: _omitRaw, ...restParsed } = parsed;
 
       return res.json({
-        ...parsed,
+        ...restParsed,
+        forecast25Data,
         generatedAt: new Date().toISOString(),
         modelUsed: MODEL_NAME,
       });

@@ -21,6 +21,7 @@ import {
 } from '../types';
 import { AdditionalAnalysisPanel } from '../components/cost/AdditionalAnalysisPanel';
 import { AnalysisHistoryPanel } from '../components/cost/AnalysisHistoryPanel';
+import { CostForecastSection } from '../components/cost/CostForecastSection';
 
 interface DashboardPreviewPageProps {
   uploadedDocs: UploadedDataCenterDoc[];
@@ -101,7 +102,7 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
 
   return (
     <div className="w-full min-h-full bg-slate-50 py-10 px-6 lg:px-10">
-      <div className="max-w-[1100px] mx-auto">
+      <div className="max-w-[1280px] mx-auto">
         {/* Top Control Bar */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-200 mb-8">
           <div className="min-w-0">
@@ -399,6 +400,12 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
             </div>
           </div>
         )}
+
+        {/* 25-Item & 12-Item Annual Cost Forecast Tables & Bar Charts (Won / Eok) */}
+        <CostForecastSection
+          extractedForecast={analysisResult?.forecast25Data}
+          syncKey={`${activeHistoryId ?? 'none'}-${analysisResult?.generatedAt ?? ''}`}
+        />
 
         {/* Notice of Strict Data Integrity Policy */}
         <div className="mb-8 p-5 rounded-[12px] bg-white border border-slate-200">
