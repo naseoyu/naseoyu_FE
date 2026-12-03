@@ -1,33 +1,50 @@
 import React from 'react';
-import { 
-  ArrowRight, 
-  Cpu, 
-  Zap, 
-  BarChart3, 
-  FileCheck2, 
-  ShieldCheck, 
-  Layers, 
-  TrendingDown, 
-  CheckCircle2, 
-  Building2,
+import {
+  ArrowRight,
+  Cpu,
+  BarChart3,
+  TrendingDown,
   ChevronRight,
-  Database
+  LogIn,
+  LogOut,
+  History,
+  UserCheck,
 } from 'lucide-react';
 import { SAMPLE_DATA_CENTER_PRESETS } from '../data/costTaxonomyData';
-import { PresetSampleDoc } from '../types';
+import { AuthUser, PresetSampleDoc } from '../types';
 import { CostCategoryTaxonomy } from '../components/cost/CostCategoryTaxonomy';
+import { AuthPopup } from '../components/auth/AuthPopup';
 
 interface LandingPageProps {
   onStartUpload: () => void;
   onSelectPreset: (preset: PresetSampleDoc) => void;
+  authUser: AuthUser | null;
+  savedHistoryCount: number;
+  isAuthPopupOpen: boolean;
+  onOpenAuthPopup: () => void;
+  onCloseAuthPopup: () => void;
+  onAuthSuccess: (user: AuthUser, token: string) => void;
+  onLogout: () => void;
+  onViewSavedResults: () => void;
 }
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onStartUpload, onSelectPreset }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({
+  onStartUpload,
+  onSelectPreset,
+  authUser,
+  savedHistoryCount,
+  isAuthPopupOpen,
+  onOpenAuthPopup,
+  onCloseAuthPopup,
+  onAuthSuccess,
+  onLogout,
+  onViewSavedResults,
+}) => {
   return (
     <div className="w-full">
-      {/* Hero Section */}
+      {/* Hero Section (서비스 소개) */}
       <section className="bg-white border-b border-slate-200 pt-20 pb-20">
-        <div className="max-w-[1440px] mx-auto px-8">
+        <div className="max-w-[1440px] mx-auto px-8 relative">
           <div className="max-w-3xl">
             {/* Enterprise Domain Label */}
             <div className="flex items-center gap-2 text-xs font-bold text-[#2563EB] uppercase tracking-wider mb-4">
@@ -47,9 +64,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onStartUpload, onSelec
               데이터센터 운영 데이터를 분석하고 AI 기반 비용 예측과 최적화 방안을 제공합니다.
             </p>
 
-            {/* Primary Action Button */}
-            <div className="mt-8 flex flex-wrap items-center gap-4">
+            {/* Primary Action Buttons + Login/Signup Entry */}
+            <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <button
+                type="button"
                 onClick={onStartUpload}
                 className="flex items-center gap-2.5 px-8 py-4 text-base font-semibold text-white bg-[#2563EB] hover:bg-blue-700 active:bg-blue-800 rounded-[12px] shadow-sm hover:shadow-md transition-all cursor-pointer"
               >
@@ -58,12 +76,55 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onStartUpload, onSelec
               </button>
 
               <button
+                type="button"
                 onClick={() => onSelectPreset(SAMPLE_DATA_CENTER_PRESETS[0])}
                 className="flex items-center gap-2 px-6 py-4 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-[12px] transition-all cursor-pointer"
               >
                 <span>H100 512기 샘플로 즉시 체험</span>
                 <ChevronRight className="w-4 h-4 text-slate-400" />
               </button>
+
+              {!authUser ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    isAuthPopupOpen ? onCloseAuthPopup() : onOpenAuthPopup()
+                  }
+                  className={`flex items-center gap-2 px-5 py-4 text-sm font-semibold rounded-[12px] border transition-all cursor-pointer ${
+                    isAuthPopupOpen
+                      ? 'bg-[#172033] text-white border-[#172033]'
+                      : 'bg-white text-[#172033] border-slate-300 hover:border-[#2563EB] hover:text-[#2563EB]'
+                  }`}
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>로그인 / 회원가입</span>
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 px-4 py-3 rounded-[12px] bg-blue-50/70 border border-blue-200/80">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#172033]">
+                    <UserCheck className="w-4 h-4 text-[#2563EB]" />
+                    <span>{authUser.username}님</span>
+                  </div>
+                  {savedHistoryCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onViewSavedResults}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#2563EB] hover:bg-blue-700 rounded-[8px] transition-colors cursor-pointer"
+                    >
+                      <History className="w-3.5 h-3.5" />
+                      <span>저장된 분석 보기 ({savedHistoryCount}건)</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-red-600 bg-white border border-slate-200 rounded-[8px] transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>로그아웃</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* 3 Secondary Explanations Required by Prompt */}
@@ -105,6 +166,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onStartUpload, onSelec
               </div>
             </div>
           </div>
+
+          {/* Right-side compact Login / Signup Popup */}
+          {!authUser && (
+            <AuthPopup
+              isOpen={isAuthPopupOpen}
+              onClose={onCloseAuthPopup}
+              onAuthSuccess={onAuthSuccess}
+            />
+          )}
         </div>
       </section>
 

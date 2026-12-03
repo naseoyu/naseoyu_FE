@@ -204,3 +204,9 @@ export interface ForecastCostRow {
   subLabel?: string;
 }
 
+export interface AuthUser {
+  id: string;
+  username: string;
+  createdAt?: string;
+}
+

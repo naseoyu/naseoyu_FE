@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+import crypto from 'crypto';
 import { GoogleGenAI, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -11,6 +12,167 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = 'gemini-4-hydrogen';
+const SESSION_SECRET =
+  process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DATA_DIR = path.resolve(__dirname, '.data');
+const STORE_FILE = path.resolve(DATA_DIR, 'store.json');
+
+interface StoredUser {
+  id: string;
+  username: string;
+  usernameLower: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+interface StoredHistoryEntry {
+  id: string;
+  userId: string;
+  entry: Record<string, unknown>;
+  updatedAt: string;
+}
+
+interface AppDataStore {
+  users: StoredUser[];
+  histories: StoredHistoryEntry[];
+}
+
+const revokedTokenIds = new Set<string>();
+
+function loadStore(): AppDataStore {
+  try {
+    if (!fs.existsSync(STORE_FILE)) {
+      return { users: [], histories: [] };
+    }
+    const raw = fs.readFileSync(STORE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<AppDataStore>;
+    return {
+      users: Array.isArray(parsed.users) ? parsed.users : [],
+      histories: Array.isArray(parsed.histories) ? parsed.histories : [],
+    };
+  } catch (err) {
+    console.warn('[store] Failed to read store, initializing empty store:', err);
+    return { users: [], histories: [] };
+  }
+}
+
+function saveStore(store: AppDataStore): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmpFile = path.resolve(DATA_DIR, `store.${process.pid}.${Date.now()}.tmp`);
+  fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, STORE_FILE);
+}
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  if (!salt || !keyHex) return false;
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  const derivedBuf = crypto.scryptSync(password, salt, 64);
+  if (keyBuf.length !== derivedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, derivedBuf);
+}
+
+interface SessionTokenPayload {
+  sub: string;
+  username: string;
+  jti: string;
+  exp: number;
+}
+
+function signSessionToken(user: StoredUser): string {
+  const payload: SessionTokenPayload = {
+    sub: user.id,
+    username: user.username,
+    jti: crypto.randomUUID(),
+    exp: Date.now() + TOKEN_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifySessionToken(token: string): SessionTokenPayload | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf-8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf-8');
+  if (sigBuf.length !== expectedBuf.length) return null;
+  if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return null;
+
+  try {
+    const payload = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf-8')
+    ) as SessionTokenPayload;
+    if (!payload.sub || !payload.jti || typeof payload.exp !== 'number') {
+      return null;
+    }
+    if (Date.now() > payload.exp) return null;
+    if (revokedTokenIds.has(payload.jti)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || typeof header !== 'string') return null;
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  return token || null;
+}
+
+function getAuthenticatedUser(req: Request): StoredUser | null {
+  const token = extractBearerToken(req);
+  if (!token) return null;
+  const payload = verifySessionToken(token);
+  if (!payload) return null;
+  const store = loadStore();
+  return store.users.find((u) => u.id === payload.sub) ?? null;
+}
+
+function validateCredentials(
+  usernameRaw: unknown,
+  passwordRaw: unknown
+): { ok: true; username: string; password: string } | { ok: false; error: string } {
+  if (typeof usernameRaw !== 'string' || typeof passwordRaw !== 'string') {
+    return { ok: false, error: '아이디와 비밀번호를 모두 입력해 주세요.' };
+  }
+  const username = usernameRaw.trim();
+  const password = passwordRaw;
+
+  if (username.length < 2 || username.length > 30) {
+    return { ok: false, error: '아이디는 2자 이상 30자 이하로 입력해 주세요.' };
+  }
+  if (!/^[a-zA-Z0-9가-힣._-]+$/.test(username)) {
+    return {
+      ok: false,
+      error: '아이디는 영문, 숫자, 한글, 밑줄(_), 마침표(.), 하이픈(-)만 사용할 수 있습니다.',
+    };
+  }
+  if (password.length < 4 || password.length > 100) {
+    return { ok: false, error: '비밀번호는 4자 이상 100자 이하로 입력해 주세요.' };
+  }
+  return { ok: true, username, password };
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -103,6 +265,192 @@ async function startServer() {
       ok: true,
       hasApiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
     });
+  });
+
+  app.post('/api/auth/register', (req: Request, res: Response) => {
+    const validated = validateCredentials(req.body?.username, req.body?.password);
+    if (!validated.ok) {
+      return res.status(400).json({ error: validated.error });
+    }
+
+    const store = loadStore();
+    const usernameLower = validated.username.toLowerCase();
+    if (store.users.some((u) => u.usernameLower === usernameLower)) {
+      return res.status(409).json({
+        error: '이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.',
+      });
+    }
+
+    const newUser: StoredUser = {
+      id: `usr_${crypto.randomUUID()}`,
+      username: validated.username,
+      usernameLower,
+      passwordHash: hashPassword(validated.password),
+      createdAt: new Date().toISOString(),
+    };
+
+    store.users.push(newUser);
+    saveStore(store);
+
+    const token = signSessionToken(newUser);
+    return res.status(201).json({
+      token,
+      user: {
+        id: newUser.id,
+        username: newUser.username,
+        createdAt: newUser.createdAt,
+      },
+    });
+  });
+
+  app.post('/api/auth/login', (req: Request, res: Response) => {
+    const validated = validateCredentials(req.body?.username, req.body?.password);
+    if (!validated.ok) {
+      return res.status(400).json({ error: validated.error });
+    }
+
+    const store = loadStore();
+    const usernameLower = validated.username.toLowerCase();
+    const user = store.users.find((u) => u.usernameLower === usernameLower);
+
+    if (!user || !verifyPassword(validated.password, user.passwordHash)) {
+      return res.status(401).json({
+        error: '아이디 또는 비밀번호가 올바르지 않습니다.',
+      });
+    }
+
+    const token = signSessionToken(user);
+    return res.json({
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        createdAt: user.createdAt,
+      },
+    });
+  });
+
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const token = extractBearerToken(req);
+    if (token) {
+      const payload = verifySessionToken(token);
+      if (payload?.jti) {
+        revokedTokenIds.add(payload.jti);
+      }
+    }
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', (req: Request, res: Response) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: '로그인이 필요합니다.' });
+    }
+    return res.json({
+      user: {
+        id: user.id,
+        username: user.username,
+        createdAt: user.createdAt,
+      },
+    });
+  });
+
+  app.get('/api/history', (req: Request, res: Response) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: '로그인이 필요합니다.' });
+    }
+    const store = loadStore();
+    const entries = store.histories
+      .filter((h) => h.userId === user.id)
+      .map((h) => h.entry)
+      .sort((a, b) => {
+        const seqA = typeof a.sequenceNumber === 'number' ? a.sequenceNumber : 0;
+        const seqB = typeof b.sequenceNumber === 'number' ? b.sequenceNumber : 0;
+        return seqA - seqB;
+      });
+    return res.json({ entries });
+  });
+
+  app.post('/api/history', (req: Request, res: Response) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: '로그인이 필요합니다.' });
+    }
+    const entry = req.body?.entry;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return res.status(400).json({ error: '유효한 분석 결과 데이터가 아닙니다.' });
+    }
+
+    const rawEntry = entry as Record<string, unknown>;
+    if (typeof rawEntry.id !== 'string' || !rawEntry.id.trim()) {
+      return res.status(400).json({ error: '분석 결과 ID가 누락되었습니다.' });
+    }
+
+    const sanitizedDocs = Array.isArray(rawEntry.documents)
+      ? rawEntry.documents.map((doc) => {
+          if (!doc || typeof doc !== 'object') return doc;
+          const { base64Data: _omit, ...rest } = doc as Record<string, unknown>;
+          return rest;
+        })
+      : [];
+
+    const sanitizedEntry: Record<string, unknown> = {
+      ...rawEntry,
+      documents: sanitizedDocs,
+    };
+
+    const store = loadStore();
+    const existingIdx = store.histories.findIndex(
+      (h) => h.id === rawEntry.id && h.userId === user.id
+    );
+
+    const record: StoredHistoryEntry = {
+      id: rawEntry.id,
+      userId: user.id,
+      entry: sanitizedEntry,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (existingIdx >= 0) {
+      store.histories[existingIdx] = record;
+    } else {
+      // Keep max 50 saved history entries per user
+      const userEntries = store.histories.filter((h) => h.userId === user.id);
+      if (userEntries.length >= 50) {
+        const oldestId = userEntries[0]?.id;
+        if (oldestId) {
+          store.histories = store.histories.filter(
+            (h) => !(h.userId === user.id && h.id === oldestId)
+          );
+        }
+      }
+      store.histories.push(record);
+    }
+
+    saveStore(store);
+    return res.json({ ok: true, entry: sanitizedEntry });
+  });
+
+  app.delete('/api/history/:id', (req: Request, res: Response) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: '로그인이 필요합니다.' });
+    }
+    const entryId = req.params.id;
+    if (!entryId) {
+      return res.status(400).json({ error: '삭제할 기록 ID가 필요합니다.' });
+    }
+
+    const store = loadStore();
+    const beforeCount = store.histories.length;
+    store.histories = store.histories.filter(
+      (h) => !(h.id === entryId && h.userId === user.id)
+    );
+    if (store.histories.length !== beforeCount) {
+      saveStore(store);
+    }
+    return res.json({ ok: true });
   });
 
   app.post('/api/inspect-documents', async (req: Request, res: Response) => {
