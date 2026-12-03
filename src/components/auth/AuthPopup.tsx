@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  updateProfile,
+} from 'firebase/auth';
+import {
   X,
   LogIn,
   UserPlus,
@@ -10,15 +15,57 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { AuthUser } from '../../types';
+import { auth } from '../../firebase';
+import {
+  ensureUserProfile,
+  usernameToAuthEmail,
+} from '../../services/firebasePersistence';
+
+import type { AuthUser } from '../../types';
 
 interface AuthPopupProps {
   isOpen: boolean;
   onClose: () => void;
-  onAuthSuccess: (user: AuthUser, token: string) => void;
+  onAuthSuccess?: (user: AuthUser) => void;
 }
 
 type AuthMode = 'login' | 'register';
+
+function mapFirebaseAuthError(err: unknown, mode: AuthMode): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+
+  if (code === 'auth/email-already-in-use') {
+    return '이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.';
+  }
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/user-not-found' ||
+    code === 'auth/wrong-password'
+  ) {
+    return '아이디 또는 비밀번호가 올바르지 않습니다.';
+  }
+  if (code === 'auth/weak-password') {
+    return '비밀번호는 6자 이상으로 입력해 주세요.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+  }
+  if (
+    code === 'auth/operation-not-allowed' ||
+    code === 'auth/admin-restricted-operation'
+  ) {
+    return 'Firebase 콘솔의 Authentication > Sign-in method에서 "이메일/비밀번호" 로그인을 먼저 활성화해 주세요.';
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return mode === 'login'
+    ? '로그인에 실패했습니다.'
+    : '회원가입에 실패했습니다.';
+}
 
 export const AuthPopup: React.FC<AuthPopupProps> = ({
   isOpen,
@@ -73,8 +120,8 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
       setErrorMsg('아이디는 영문, 숫자, 한글, _, ., - 만 사용할 수 있습니다.');
       return;
     }
-    if (password.length < 4) {
-      setErrorMsg('비밀번호는 4자 이상 입력해 주세요.');
+    if (password.length < 6) {
+      setErrorMsg('비밀번호는 6자 이상 입력해 주세요.');
       return;
     }
     if (mode === 'register' && password !== passwordConfirm) {
@@ -84,40 +131,33 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
 
     setIsSubmitting(true);
     try {
-      const endpoint =
-        mode === 'login' ? '/api/auth/login' : '/api/auth/register';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: trimmedId,
-          password,
-        }),
-      });
-      const data = (await res.json()) as {
-        token?: string;
-        user?: AuthUser;
-        error?: string;
-      };
-
-      if (!res.ok || !data.token || !data.user) {
-        setErrorMsg(
-          data.error ||
-            (mode === 'login'
-              ? '로그인에 실패했습니다.'
-              : '회원가입에 실패했습니다.')
+      const syntheticEmail = await usernameToAuthEmail(trimmedId);
+      let profile: AuthUser;
+      if (mode === 'register') {
+        const cred = await createUserWithEmailAndPassword(
+          auth,
+          syntheticEmail,
+          password
         );
-        setIsSubmitting(false);
-        return;
+        await updateProfile(cred.user, { displayName: trimmedId });
+        profile = await ensureUserProfile(cred.user, trimmedId);
+      } else {
+        const cred = await signInWithEmailAndPassword(
+          auth,
+          syntheticEmail,
+          password
+        );
+        profile = await ensureUserProfile(cred.user, trimmedId);
       }
 
       setUsername('');
       setPassword('');
       setPasswordConfirm('');
       setIsSubmitting(false);
-      onAuthSuccess(data.user, data.token);
-    } catch {
-      setErrorMsg('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      onAuthSuccess?.(profile);
+      onClose();
+    } catch (err) {
+      setErrorMsg(mapFirebaseAuthError(err, mode));
       setIsSubmitting(false);
     }
   };
@@ -142,7 +182,7 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
               {mode === 'login' ? '계정 로그인' : '간편 회원가입'}
             </h3>
             <p className="text-[11px] text-slate-300 mt-0.5">
-              분석 결과를 계정에 저장하고 다시 조회할 수 있습니다
+              분석 결과를 계정에 영구 저장하고 다시 조회할 수 있습니다
             </p>
           </div>
         </div>
@@ -221,7 +261,7 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
               type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="비밀번호 입력 (4자 이상)"
+              placeholder="비밀번호 입력 (6자 이상)"
               autoComplete={
                 mode === 'login' ? 'current-password' : 'new-password'
               }

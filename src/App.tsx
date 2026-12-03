@@ -22,6 +22,7 @@ import {
   SAMPLE_DATA_CENTER_PRESETS,
   CORE_COST_ITEMS,
 } from './data/costTaxonomyData';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { PromptSidebar } from './components/llm/PromptSidebar';
@@ -29,6 +30,13 @@ import { LandingPage } from './pages/LandingPage';
 import { UploadPage } from './pages/UploadPage';
 import { AnalysisLoadingPage } from './pages/AnalysisLoadingPage';
 import { DashboardPreviewPage } from './pages/DashboardPreviewPage';
+import { auth } from './firebase';
+import {
+  deleteHistoryEntryFromFirestore,
+  ensureUserProfile,
+  saveHistoryEntryToFirestore,
+  subscribeUserHistories,
+} from './services/firebasePersistence';
 
 const INITIAL_AIDC_SPECS: AidcProjectSpecs = {
   commencementDate: '',
@@ -92,7 +100,8 @@ export default function App() {
     return loaded.length > 0 ? loaded[loaded.length - 1].id : null;
   });
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
+  const [firestoreFatalError, setFirestoreFatalError] = useState<Error | null>(null);
   const [isAuthPopupOpen, setIsAuthPopupOpen] = useState<boolean>(false);
   const [chatMessages, setChatMessages] = useState<PromptChatMessage[]>([]);
   const [costItemInspections, setCostItemInspections] = useState<
@@ -106,6 +115,7 @@ export default function App() {
   const lastInspectedSignatureRef = useRef<string>('');
   const inspectionAbortRef = useRef<AbortController | null>(null);
   const syncedEntrySignaturesRef = useRef<Map<string, string>>(new Map());
+  const prevAuthUidRef = useRef<string | null>(null);
 
   const docsSignature = uploadedDocs
     .map((d) => `${d.id}:${d.sizeBytes}:${d.base64Data ? 'b64' : 'meta'}`)
@@ -244,27 +254,20 @@ export default function App() {
   }, [analysisHistory, analysisRunKey]);
 
   useEffect(() => {
-    if (authUser && authToken) {
+    if (!isAuthReady) return;
+
+    if (authUser) {
       for (const entry of analysisHistory) {
         const sig = getEntrySignature(entry);
         if (syncedEntrySignaturesRef.current.get(entry.id) === sig) {
           continue;
         }
         syncedEntrySignaturesRef.current.set(entry.id, sig);
-        const compactEntry = {
-          ...entry,
-          documents: entry.documents.map(({ base64Data: _omit, ...rest }) => rest),
-        };
-        void fetch('/api/history', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
-          },
-          body: JSON.stringify({ entry: compactEntry }),
-        }).catch(() => {
-          // Allow retry on next update if request fails
+        void saveHistoryEntryToFirestore(authUser.id, entry).catch((err) => {
           syncedEntrySignaturesRef.current.delete(entry.id);
+          if (err instanceof Error) {
+            setFirestoreFatalError(err);
+          }
         });
       }
       return;
@@ -282,7 +285,7 @@ export default function App() {
     } catch {
       // Ignore storage quota errors safely
     }
-  }, [analysisHistory, authUser, authToken]);
+  }, [analysisHistory, authUser, isAuthReady]);
 
   const scrollToTop = () => {
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -683,14 +686,13 @@ export default function App() {
   };
 
   const handleDeleteHistoryEntry = (entryId: string) => {
-    if (authUser && authToken) {
+    if (authUser) {
       syncedEntrySignaturesRef.current.delete(entryId);
-      void fetch(`/api/history/${encodeURIComponent(entryId)}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      }).catch(() => {});
+      void deleteHistoryEntryFromFirestore(authUser.id, entryId).catch((err) => {
+        if (err instanceof Error) {
+          setFirestoreFatalError(err);
+        }
+      });
     }
 
     setAnalysisHistory((prev) => {
@@ -736,59 +738,92 @@ export default function App() {
     setAnalysisRunKey((k) => Math.max(k + 1, Date.now()));
   }, []);
 
-  const handleAuthSuccess = useCallback(
-    async (user: AuthUser, token: string) => {
-      setAuthUser(user);
-      setAuthToken(token);
-      setIsAuthPopupOpen(false);
-      syncedEntrySignaturesRef.current.clear();
-      resetWorkspaceState();
+  useEffect(() => {
+    let unsubscribeHistories: (() => void) | null = null;
+    let isCancelled = false;
+
+    const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (unsubscribeHistories) {
+        unsubscribeHistories();
+        unsubscribeHistories = null;
+      }
+
+      if (!firebaseUser) {
+        const hadUser = prevAuthUidRef.current !== null;
+        prevAuthUidRef.current = null;
+        setAuthUser(null);
+        syncedEntrySignaturesRef.current.clear();
+        if (hadUser) {
+          resetWorkspaceState();
+          const guestHistory = loadInitialHistory();
+          setAnalysisHistory(guestHistory);
+          setActiveHistoryId(
+            guestHistory.length > 0 ? guestHistory[guestHistory.length - 1].id : null
+          );
+        }
+        setIsAuthReady(true);
+        return;
+      }
 
       try {
-        const res = await fetch('/api/history', {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { entries?: unknown };
-          const loaded = normalizeHistoryEntries(data.entries);
-          for (const entry of loaded) {
-            syncedEntrySignaturesRef.current.set(entry.id, getEntrySignature(entry));
-          }
-          setAnalysisHistory(loaded);
-          setActiveHistoryId(
-            loaded.length > 0 ? loaded[loaded.length - 1].id : null
-          );
-          return;
+        const profile = await ensureUserProfile(firebaseUser);
+        if (isCancelled) return;
+
+        const isNewUserSession = prevAuthUidRef.current !== profile.id;
+        prevAuthUidRef.current = profile.id;
+        setAuthUser(profile);
+        setIsAuthPopupOpen(false);
+        if (isNewUserSession) {
+          syncedEntrySignaturesRef.current.clear();
+          resetWorkspaceState();
         }
-      } catch {
-        // Fallback to empty user history if fetch fails
+        setIsAuthReady(true);
+
+        unsubscribeHistories = subscribeUserHistories(
+          profile.id,
+          (loadedEntries) => {
+            for (const entry of loadedEntries) {
+              syncedEntrySignaturesRef.current.set(
+                entry.id,
+                getEntrySignature(entry)
+              );
+            }
+            setAnalysisHistory(loadedEntries);
+            setActiveHistoryId((prevId) => {
+              if (prevId && loadedEntries.some((e) => e.id === prevId)) {
+                return prevId;
+              }
+              return loadedEntries.length > 0
+                ? loadedEntries[loadedEntries.length - 1].id
+                : null;
+            });
+          },
+          (err) => {
+            setFirestoreFatalError(err);
+          }
+        );
+      } catch (err) {
+        if (!isCancelled && err instanceof Error) {
+          setFirestoreFatalError(err);
+        }
+        setIsAuthReady(true);
       }
-      setAnalysisHistory([]);
-    },
-    [resetWorkspaceState]
-  );
+    });
+
+    return () => {
+      isCancelled = true;
+      unsubscribeAuth();
+      if (unsubscribeHistories) {
+        unsubscribeHistories();
+      }
+    };
+  }, [resetWorkspaceState]);
 
   const handleLogout = useCallback(() => {
-    if (authToken) {
-      void fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      }).catch(() => {});
-    }
-    setAuthUser(null);
-    setAuthToken(null);
-    syncedEntrySignaturesRef.current.clear();
-    resetWorkspaceState();
-    const guestHistory = loadInitialHistory();
-    setAnalysisHistory(guestHistory);
-    setActiveHistoryId(
-      guestHistory.length > 0 ? guestHistory[guestHistory.length - 1].id : null
-    );
-  }, [authToken, resetWorkspaceState]);
+    void signOut(auth).catch((err) => {
+      console.error('Sign out failed:', err);
+    });
+  }, []);
 
   const handleOpenAuthFromHeader = () => {
     setCurrentPage('landing');
@@ -906,6 +941,10 @@ export default function App() {
   const activeDocs =
     uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
 
+  if (firestoreFatalError) {
+    throw firestoreFatalError;
+  }
+
   return (
     <div className="h-screen w-full overflow-hidden flex flex-col bg-slate-50 text-[#172033] font-sans antialiased">
       {/* Unified Enterprise Header (Pinned at top) */}
@@ -939,7 +978,7 @@ export default function App() {
                 isAuthPopupOpen={isAuthPopupOpen}
                 onOpenAuthPopup={() => setIsAuthPopupOpen(true)}
                 onCloseAuthPopup={() => setIsAuthPopupOpen(false)}
-                onAuthSuccess={handleAuthSuccess}
+                onAuthSuccess={(profile) => setAuthUser(profile)}
                 onLogout={handleLogout}
                 onViewSavedResults={handleViewSavedResults}
               />

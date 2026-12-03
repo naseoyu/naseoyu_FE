@@ -23,7 +23,7 @@ interface LandingPageProps {
   isAuthPopupOpen: boolean;
   onOpenAuthPopup: () => void;
   onCloseAuthPopup: () => void;
-  onAuthSuccess: (user: AuthUser, token: string) => void;
+  onAuthSuccess?: (user: AuthUser) => void;
   onLogout: () => void;
   onViewSavedResults: () => void;
 }
