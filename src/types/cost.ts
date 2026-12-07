@@ -87,21 +87,26 @@ export interface AidcProjectSpecs {
   storageCapacity: string;  // 4. Storage 구축 용량을 선택하시오.
   storagePerGpuRequirement?: string; // GPU System 1개당 Storage 필요량
   diaBandwidth: string;     // 5. 사용하고자 하는 인터넷전용회선(DIA) Bandwidth 를 입력하시오.
+  gpuCount?: string;        // [BE1] GPU System 개수 (기준 Excel 모델 ●Input_Output!C55)
 }
 
-// STEP 1 Document Inspection Result per 11 Core Cost Items
-export interface CostItemInspection {
-  itemNumber: number;
-  name: string;
-  category: CoreCostItem['category'];
-  existsInDocument: boolean;
-  detectedValue: string;
-  estimatedValue: string;
-  estimateBasis: string;
-  includeEstimate: boolean;
+// [BE1] 확정 데이터 Agent 분석 리포트 (BE2 /v1/analyses/{id} result.report)
+export interface Be1ReportBlock {
+  id: string;
+  text: string;
+  evidence_refs?: string[];
 }
 
-// Custom LLM Analysis Result returned by /api/analyze
+export interface Be1AnalysisReport {
+  analysisId: string;
+  title: string;
+  blocks: Be1ReportBlock[];
+  summary: string;
+  metrics: Record<string, string | null>;
+  estimatesApplied: string[];
+}
+
+// 대시보드 표시용 분석 결과 (BE1 Agent 결과를 MissingCostSelectionModal 에서 변환)
 export interface CustomAnalysisResult {
   appliedScopeLabel: string;
   executiveSummary: string;
@@ -133,6 +138,7 @@ export interface CustomAnalysisResult {
   };
   generatedAt?: string;
   modelUsed?: string;
+  be1Report?: Be1AnalysisReport; // [BE1] 있으면 BE1 Agent 분석 결과
 }
 
 // Persistent Left-Sidebar LLM Chat Message

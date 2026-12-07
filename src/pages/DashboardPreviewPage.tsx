@@ -22,6 +22,7 @@ import {
 import { AdditionalAnalysisPanel } from '../components/cost/AdditionalAnalysisPanel';
 import { AnalysisHistoryPanel } from '../components/cost/AnalysisHistoryPanel';
 import { CostForecastSection } from '../components/cost/CostForecastSection';
+import { ReportBlocks } from '../components/be1/MissingCostSelectionModal';
 
 interface DashboardPreviewPageProps {
   uploadedDocs: UploadedDataCenterDoc[];
@@ -279,7 +280,7 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
           </div>
         )}
 
-        {/* Tailored LLM Analysis Result Sections (when /api/analyze returned live output) */}
+        {/* 분석 결과 요약 (BE1 Agent 결과) */}
         {analysisResult ? (
           <div className="space-y-8 mb-10">
             {/* Executive Summary + Key Metrics */}
@@ -391,13 +392,21 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
             )}
           </div>
         ) : (
-          /* Honest notice if user skipped live Gemini analysis due to missing API key */
+          /* 분석 결과가 없을 때 안내 (가상 결과를 만들지 않음) */
           <div className="mb-8 p-5 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
             <div className="leading-relaxed">
-              <strong className="font-bold">실시간 LLM 요약 미생성 안내:</strong>{' '}
-              Gemini API 연결 없이 기본 구조화 체계로 이동하였습니다. 좌측 프롬프트 창이나 Settings &gt; Secrets에서 API 키를 설정한 뒤 다시 분석하면 요청 조건에 맞춘 AI 요약과 문서별 교차 분석 결과가 표시됩니다.
+              <strong className="font-bold">분석 결과 없음:</strong>{' '}
+              아직 완료된 분석이 없습니다. 업로드 화면에서 파일을 올리고 누락 항목 선택을 마친 뒤 분석을 실행하면 결과가 표시됩니다.
             </div>
+          </div>
+        )}
+
+        {/* [BE1 연동] Agent 자연어 리포트 (실제 값 / 승인 추정값 구분) */}
+        {analysisResult?.be1Report && (
+          <div className="card-enterprise p-6 sm:p-8 mb-8 bg-white">
+            <h3 className="text-base font-bold text-[#172033] mb-4">{analysisResult.be1Report.title}</h3>
+            <ReportBlocks blocks={analysisResult.be1Report.blocks} />
           </div>
         )}
 

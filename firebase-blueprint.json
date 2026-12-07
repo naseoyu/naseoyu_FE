@@ -100,7 +100,7 @@
         },
         "result": {
           "type": "object",
-          "description": "Structured Gemini analysis result object (or null if pending)."
+          "description": "Structured analysis result object from the BE1 agent (or null if pending)."
         },
         "isAdditional": {
           "type": "boolean",

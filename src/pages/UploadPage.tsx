@@ -24,7 +24,6 @@ import {
   AnalysisFocusArea,
   AidcProjectSpecs,
   PromptChatMessage,
-  CostItemInspection,
 } from '../types';
 import { SAMPLE_DATA_CENTER_PRESETS } from '../data/costTaxonomyData';
 
@@ -37,12 +36,6 @@ interface UploadPageProps {
   focusArea: AnalysisFocusArea;
   aidcSpecs: AidcProjectSpecs;
   chatMessages: PromptChatMessage[];
-  costItemInspections: CostItemInspection[];
-  isInspectingDocs: boolean;
-  inspectionError: string | null;
-  onToggleCostItemEstimate: (itemNumber: number) => void;
-  onToggleAllMissingEstimates: (include: boolean) => void;
-  onReinspectDocs: () => void;
   onAddDocs: (docs: UploadedDataCenterDoc[]) => void;
   onRemoveDoc: (docId: string) => void;
   onUpdateDocTitle: (docId: string, newTitle: string, isCustomTitle?: boolean) => void;
@@ -56,6 +49,9 @@ interface UploadPageProps {
   onStartAnalysis: () => void;
   onBackToLanding: () => void;
 }
+
+// [BE1 연동] CSV · DOCX · PDF 업로드 허용 (BE1 /v1/intake/preview 가 실제 형식을 다시 검사)
+const SUPPORTED_UPLOAD_RE = /\.(pdf|csv|docx)$/i;
 
 const REQUEST_EXAMPLES = [
   '3년치 데이터만 추려서 비용 추이를 분석해줘',
@@ -189,12 +185,6 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   focusArea,
   aidcSpecs,
   chatMessages: _chatMessages,
-  costItemInspections,
-  isInspectingDocs,
-  inspectionError,
-  onToggleCostItemEstimate,
-  onToggleAllMissingEstimates,
-  onReinspectDocs,
   onAddDocs,
   onRemoveDoc,
   onUpdateDocTitle,
@@ -213,13 +203,6 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingDocTitle, setPendingDocTitle] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const isStep1Loading = isReadingLocalFiles || isInspectingDocs;
-  const isStep1Completed =
-    !isStep1Loading &&
-    !inspectionError &&
-    uploadedDocs.length > 0 &&
-    costItemInspections.length > 0;
 
   const generateAutoDocTitle = (fileName: string, indexOffset = 0): string => {
     const seq = String(uploadedDocs.length + indexOffset + 1).padStart(2, '0');
@@ -360,10 +343,10 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const isPdf =
-          file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
-        if (!isPdf) {
-          errors.push(`${file.name}: PDF 형식(.pdf)만 업로드할 수 있습니다.`);
+        const isSupported =
+          SUPPORTED_UPLOAD_RE.test(file.name) || file.type === 'application/pdf';
+        if (!isSupported) {
+          errors.push(`${file.name}: CSV, DOCX, PDF 형식만 업로드할 수 있습니다.`);
           continue;
         }
 
@@ -535,7 +518,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,application/pdf"
+          accept=".pdf,.csv,.docx,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           multiple
           className="hidden"
           onChange={handleFileInput}
@@ -867,269 +850,9 @@ export const UploadPage: React.FC<UploadPageProps> = ({
               </div>
             </div>
 
-            {/* STEP 1 of LLM Analysis Process */}
-            <div className="mt-6 pt-5 border-t border-slate-200 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#172033]">
-                  단계별 LLM 분석 프로세스
-                </span>
-                <div className="flex items-center gap-2">
-                  {uploadedDocs.length > 0 && !isStep1Loading && (
-                    <button
-                      type="button"
-                      onClick={onReinspectDocs}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-[6px] transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>문서 다시 읽기</span>
-                    </button>
-                  )}
-                  <span className="text-[11px] text-slate-400">
-                    STEP 2·3은 분석 실행 단계에서 이어집니다
-                  </span>
-                </div>
-              </div>
-
-              <div
-                className={`p-4 sm:p-5 rounded-[12px] border transition-colors ${
-                  isStep1Loading
-                    ? 'bg-white border-[#2563EB] ring-1 ring-blue-200'
-                    : inspectionError
-                    ? 'bg-white border-red-300'
-                    : isStep1Completed
-                    ? 'bg-white border-emerald-300'
-                    : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-start gap-3.5 min-w-0">
-                    <div className="mt-0.5 shrink-0">
-                      {isStep1Loading ? (
-                        <div className="w-6 h-6 rounded-full bg-blue-100 text-[#2563EB] flex items-center justify-center">
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        </div>
-                      ) : inspectionError ? (
-                        <div className="w-6 h-6 rounded-full bg-red-100 text-red-600 flex items-center justify-center">
-                          <AlertCircle className="w-4 h-4" />
-                        </div>
-                      ) : isStep1Completed ? (
-                        <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                          <CheckCircle2 className="w-4 h-4" />
-                        </div>
-                      ) : (
-                        <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center text-xs font-bold font-mono">
-                          1
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <h3 className="text-sm font-bold text-[#172033]">
-                          STEP 1. 문서 읽기 및 AIDC 운영 데이터 확인
-                        </h3>
-                        <span
-                          className={`text-[11px] font-medium ${
-                            isStep1Loading
-                              ? 'text-[#2563EB]'
-                              : inspectionError
-                              ? 'text-red-600'
-                              : isStep1Completed
-                              ? 'text-emerald-700'
-                              : 'text-slate-400'
-                          }`}
-                        >
-                          {isStep1Loading
-                            ? '· 문서 읽는 중...'
-                            : inspectionError
-                            ? '· 확인 오류'
-                            : isStep1Completed
-                            ? '· 문서 확인 완료'
-                            : '· 문서 업로드 대기'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 leading-relaxed">
-                        {isStep1Loading
-                          ? `업로드된 ${uploadedDocs.length}개 PDF 문서의 텍스트·표 데이터를 읽고 11대 비용 항목 존재 여부(O/X)와 추정치를 확인하고 있습니다...`
-                          : uploadedDocs.length > 0
-                          ? `업로드된 ${uploadedDocs.length}개 PDF 문서의 텍스트·표 데이터를 추출하고 AIDC 운영 데이터 및 "${selectedTimeframeLabel} / ${selectedFocusLabel}" 분석 조건을 확인합니다.`
-                          : 'PDF 문서를 업로드하거나 위 표준 샘플 문서를 선택하면 문서를 읽어 11대 비용 항목의 존재 여부를 자동으로 판별합니다.'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Error banner if document inspection failed */}
-              {!isStep1Loading && inspectionError && (
-                <div className="p-4 rounded-[12px] bg-red-50 border border-red-200 text-xs text-red-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                    <span className="leading-relaxed">{inspectionError}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onReinspectDocs}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-[8px] transition-colors cursor-pointer shrink-0 self-start sm:self-center"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>다시 읽기</span>
-                  </button>
-                </div>
-              )}
-
-              {/* 11 Core Cost Items Inspection Table (Shown once STEP 1 finishes reading docs) */}
-              {isStep1Completed && (
-                <div className="rounded-[12px] border border-slate-200 bg-white overflow-hidden">
-                  <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs">
-                      <span className="font-bold text-[#172033]">
-                        11대 비용 항목 문서 내 존재 여부 및 추정치 반영 설정
-                      </span>
-                      <span className="ml-2 text-[11px] text-slate-500 tabular-nums">
-                        존재(O){' '}
-                        <strong className="text-emerald-700">
-                          {costItemInspections.filter((i) => i.existsInDocument).length}건
-                        </strong>{' '}
-                        · 미존재(X){' '}
-                        <strong className="text-rose-700">
-                          {costItemInspections.filter((i) => !i.existsInDocument).length}건
-                        </strong>{' '}
-                        · 추정치 반영{' '}
-                        <strong className="text-[#2563EB]">
-                          {
-                            costItemInspections.filter(
-                              (i) => !i.existsInDocument && i.includeEstimate
-                            ).length
-                          }
-                          건
-                        </strong>
-                      </span>
-                    </div>
-
-                    {costItemInspections.some((i) => !i.existsInDocument) && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onToggleAllMissingEstimates(true)}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-[#2563EB] bg-white border border-blue-200 rounded-[6px] hover:bg-blue-50 transition-colors cursor-pointer"
-                        >
-                          미존재 추정치 전체 선택
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onToggleAllMissingEstimates(false)}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-[6px] hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                          전체 해제
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-200 bg-slate-50/60 text-slate-500">
-                          <th className="py-2.5 px-3.5 font-semibold whitespace-nowrap">
-                            11대 비용 항목
-                          </th>
-                          <th className="py-2.5 px-3 font-semibold text-center whitespace-nowrap w-20">
-                            O / X
-                          </th>
-                          <th className="py-2.5 px-3 font-semibold whitespace-nowrap">
-                            추정치 (미존재 시)
-                          </th>
-                          <th className="py-2.5 px-3.5 font-semibold text-center whitespace-nowrap w-28">
-                            추정치 반영
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {costItemInspections.map((item) => (
-                          <tr
-                            key={item.itemNumber}
-                            className={`transition-colors ${
-                              item.existsInDocument
-                                ? 'hover:bg-slate-50/70'
-                                : item.includeEstimate
-                                ? 'bg-blue-50/30 hover:bg-blue-50/50'
-                                : 'bg-rose-50/20 hover:bg-slate-50/70'
-                            }`}
-                          >
-                            <td className="py-2.5 px-3.5 align-top">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono text-[11px] font-bold text-slate-400 tabular-nums">
-                                  {String(item.itemNumber).padStart(2, '0')}
-                                </span>
-                                <span className="font-bold text-[#172033]">
-                                  {item.name}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                                {item.estimateBasis}
-                              </p>
-                            </td>
-
-                            <td className="py-2.5 px-3 text-center align-middle whitespace-nowrap">
-                              {item.existsInDocument ? (
-                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-[7px] bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-bold text-sm">
-                                  O
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-[7px] bg-rose-50 border border-rose-200 text-rose-700 font-mono font-bold text-sm">
-                                  X
-                                </span>
-                              )}
-                            </td>
-
-                            <td className="py-2.5 px-3 align-middle">
-                              {item.existsInDocument ? (
-                                <span className="text-[11px] text-slate-500 leading-snug block">
-                                  {item.detectedValue}
-                                </span>
-                              ) : (
-                                <span className="font-mono font-semibold text-[#172033] tabular-nums block">
-                                  {item.estimatedValue}
-                                </span>
-                              )}
-                            </td>
-
-                            <td className="py-2.5 px-3.5 text-center align-middle whitespace-nowrap">
-                              {item.existsInDocument ? (
-                                <span className="text-[11px] font-medium text-slate-400">
-                                  문서 반영
-                                </span>
-                              ) : (
-                                <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer select-none">
-                                  <input
-                                    type="checkbox"
-                                    checked={item.includeEstimate}
-                                    onChange={() =>
-                                      onToggleCostItemEstimate(item.itemNumber)
-                                    }
-                                    aria-label={`${item.name} 추정치 반영 여부`}
-                                    className="w-4 h-4 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB] cursor-pointer accent-[#2563EB]"
-                                  />
-                                  <span
-                                    className={`text-[11px] font-semibold ${
-                                      item.includeEstimate
-                                        ? 'text-[#2563EB]'
-                                        : 'text-slate-500'
-                                    }`}
-                                  >
-                                    {item.includeEstimate ? '반영' : '미반영'}
-                                  </span>
-                                </label>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+            <div className="mt-6 pt-5 border-t border-slate-200 text-[11px] text-slate-500 leading-relaxed">
+              업로드한 CSV·DOCX·PDF의 비용 항목 추출과 누락 항목 확인은 <b>분석 시작</b>을 누르면 진행됩니다.
+              누락 항목의 추정값(기준 Excel 모델 계산)은 자동 적용되지 않으며, 항목별로 포함 여부를 직접 선택합니다.
             </div>
           </div>
 
@@ -1393,6 +1116,32 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                     {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.coolingType ??
                       'GPU System 종류를 선택하면 권장 냉각 방식이 표시됩니다.'}
                   </div>
+                </div>
+
+                {/* [BE1 연동] 기준 Excel 모델(●Input_Output!C55) 입력: 누락 비용 추정에 필요 */}
+                <div>
+                  <label
+                    htmlFor="aidc-gpu-count"
+                    className="block text-xs font-semibold text-[#172033] mb-1.5"
+                  >
+                    GPU System 개수
+                  </label>
+                  <input
+                    id="aidc-gpu-count"
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={aidcSpecs.gpuCount ?? ''}
+                    onChange={(e) =>
+                      onChangeAidcSpecs({
+                        ...aidcSpecs,
+                        gpuCount: e.target.value.replace(/[^0-9]/g, ''),
+                      })
+                    }
+                    placeholder="예: 100 (미입력 시 GPU 규모 기반 추정값을 만들지 않습니다)"
+                    className="w-full px-3.5 py-2.5 text-sm text-[#172033] bg-slate-50 border border-slate-200 rounded-[10px] focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
+                  />
                 </div>
               </div>
             </div>
