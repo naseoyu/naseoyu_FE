@@ -50,7 +50,7 @@ const TIMEFRAME_LABELS: Record<AnalysisTimeframe, string> = {
 };
 
 const FOCUS_LABELS: Record<AnalysisFocusArea, string> = {
-  all: '11대 항목 전체',
+  all: '25대 항목 전체',
   power: '전력료·냉각 중점',
   depreciation: '자산 감가상각 중점',
   opex_only: '실질 OPEX 중심',

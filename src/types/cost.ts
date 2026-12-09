@@ -7,6 +7,7 @@ export type CostClassification =
   | 'fixed'            // 고정비
   | 'usage_based'      // 사용량 연동 비용
   | 'depreciation'     // 자산 감가상각비
+  | 'maintenance'      // 수선유지비
   | 'conditional';     // 조건부 입력 비용
 
 // Entry Status (Preventing arbitrary 0 won or estimated values)
@@ -20,7 +21,7 @@ export interface CoreCostItem {
   id: string;
   itemNumber: number;
   name: string;
-  category: '인프라 및 동력' | '자산 감가상각' | '운영 및 외주' | '수선유지비';
+  category: string;
   classification: CostClassification;
   description: string;
   customText?: string;

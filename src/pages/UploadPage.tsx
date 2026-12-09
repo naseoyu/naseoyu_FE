@@ -68,7 +68,7 @@ const TIMEFRAME_OPTIONS: Array<{ value: AnalysisTimeframe; label: string }> = [
 ];
 
 const FOCUS_OPTIONS: Array<{ value: AnalysisFocusArea; label: string }> = [
-  { value: 'all', label: '11대 항목 전체' },
+  { value: 'all', label: '25대 항목 전체' },
   { value: 'power', label: '전력료·냉각 중점' },
   { value: 'depreciation', label: '자산 감가상각 중점' },
   { value: 'opex_only', label: '실질 OPEX 중심' },
@@ -471,7 +471,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   const selectedTimeframeLabel =
     TIMEFRAME_OPTIONS.find((t) => t.value === timeframe)?.label || '전체 기간';
   const selectedFocusLabel =
-    FOCUS_OPTIONS.find((f) => f.value === focusArea)?.label || '11대 항목 전체';
+    FOCUS_OPTIONS.find((f) => f.value === focusArea)?.label || '25대 항목 전체';
 
   return (
     <div className="w-full min-h-full bg-slate-50 py-10 px-6 lg:px-10">
