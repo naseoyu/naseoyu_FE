@@ -1740,7 +1740,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                         .replace(/(\..*)\./g, '$1');
                       updateSpec('marginRate', cleaned);
                     }}
-                    placeholder="예: 10 (소수점 입력 가능)"
+                    placeholder="원가 기준(원가 × (1 + 마진율))"
                     className="w-full pl-3.5 pr-10 py-2.5 text-sm text-[#172033] bg-slate-50 border border-slate-200 rounded-[10px] focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] placeholder:text-slate-400 tabular-nums"
                   />
                   <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500">
