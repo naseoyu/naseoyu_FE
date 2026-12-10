@@ -1,5 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { AnalysisHistoryEntry, AuthUser, ServicePage } from '../../types';
+import {
+  AnalysisHistoryEntry,
+  AuthUser,
+  ServicePage,
+  USER_ACCOUNT_TYPE_META,
+  UserAccountType,
+} from '../../types';
 import {
   Server,
   ArrowRight,
@@ -9,6 +15,8 @@ import {
   History,
   FileText,
   PlusCircle,
+  Building2,
+  Cpu,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -16,9 +24,11 @@ interface HeaderProps {
   onNavigate: (page: ServicePage) => void;
   uploadedCount?: number;
   authUser: AuthUser | null;
+  guestAccountType?: UserAccountType | null;
   analysisHistory?: AnalysisHistoryEntry[];
   onSelectHistoryEntry?: (entryId: string) => void;
   onViewSavedResults?: () => void;
+  onSelectAccountType?: (accountType: UserAccountType) => void;
   onLogout: () => void;
   onOpenAuth?: () => void;
 }
@@ -36,9 +46,11 @@ export const Header: React.FC<HeaderProps> = ({
   currentPage,
   onNavigate,
   authUser,
+  guestAccountType = null,
   analysisHistory = [],
   onSelectHistoryEntry,
   onViewSavedResults,
+  onSelectAccountType,
   onLogout,
   onOpenAuth,
 }) => {
@@ -147,54 +159,129 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center gap-1.5 pl-2.5 border-l border-slate-200">
             {authUser ? (
               <div ref={profileMenuRef} className="relative flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setIsProfileMenuOpen((v) => !v)}
-                  aria-expanded={isProfileMenuOpen}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    isProfileMenuOpen
-                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                      : 'bg-blue-50/80 hover:bg-blue-100/80 border-blue-200/80 text-[#172033]'
-                  }`}
-                  title="내 프로필 및 저장된 비용 분석 결과 보기"
-                >
-                  <User
-                    className={`w-3.5 h-3.5 shrink-0 ${
-                      isProfileMenuOpen ? 'text-white' : 'text-[#2563EB]'
-                    }`}
-                  />
-                  <span className="max-w-[120px] truncate">{authUser.username}님</span>
-                  <ChevronDown
-                    className={`w-3 h-3 shrink-0 transition-transform ${
-                      isProfileMenuOpen ? 'rotate-180 text-white' : 'text-slate-500'
-                    }`}
-                  />
-                </button>
+                {(() => {
+                  const typeMeta = authUser.accountType
+                    ? USER_ACCOUNT_TYPE_META[authUser.accountType]
+                    : null;
+                  const RoleIcon =
+                    authUser.accountType === 'operator'
+                      ? Building2
+                      : authUser.accountType === 'tenant'
+                        ? Cpu
+                        : User;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsProfileMenuOpen((v) => !v)}
+                        aria-expanded={isProfileMenuOpen}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          isProfileMenuOpen
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                            : 'bg-blue-50/80 hover:bg-blue-100/80 border-blue-200/80 text-[#172033]'
+                        }`}
+                        title="내 프로필 및 저장된 비용 분석 결과 보기"
+                      >
+                        <RoleIcon
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isProfileMenuOpen
+                              ? 'text-white'
+                              : authUser.accountType === 'tenant'
+                                ? 'text-emerald-600'
+                                : 'text-[#2563EB]'
+                          }`}
+                        />
+                        <span className="max-w-[110px] truncate">{authUser.username}님</span>
+                        {typeMeta && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold">
+                            <span
+                              className={
+                                isProfileMenuOpen ? 'text-blue-200' : 'text-slate-400'
+                              }
+                            >
+                              ·
+                            </span>
+                            <span
+                              className={
+                                isProfileMenuOpen
+                                  ? authUser.accountType === 'operator'
+                                    ? 'text-purple-200'
+                                    : 'text-emerald-200'
+                                  : authUser.accountType === 'operator'
+                                    ? 'text-purple-800'
+                                    : 'text-emerald-600'
+                              }
+                            >
+                              {typeMeta.shortLabel}
+                            </span>
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={`w-3 h-3 shrink-0 transition-transform ${
+                            isProfileMenuOpen ? 'rotate-180 text-white' : 'text-slate-500'
+                          }`}
+                        />
+                      </button>
 
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-red-600 bg-white hover:bg-red-50/70 border border-slate-200 hover:border-red-200 rounded-[8px] transition-colors whitespace-nowrap cursor-pointer"
-                  title="로그아웃"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>로그아웃</span>
-                </button>
+                      <button
+                        type="button"
+                        onClick={onLogout}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-red-600 bg-white hover:bg-red-50/70 border border-slate-200 hover:border-red-200 rounded-[8px] transition-colors whitespace-nowrap cursor-pointer"
+                        title="로그아웃"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>로그아웃</span>
+                      </button>
 
-                {/* Profile Dropdown: Saved Cost Analysis Results */}
-                {isProfileMenuOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-[12px] shadow-xl overflow-hidden z-50">
-                    <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#172033] truncate">
-                          {authUser.username}님의 비용 분석 결과
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          저장된 분석 {analysisHistory.length}건
-                        </div>
-                      </div>
-                      <History className="w-4 h-4 text-[#2563EB] shrink-0" />
-                    </div>
+                      {/* Profile Dropdown: Saved Cost Analysis Results */}
+                      {isProfileMenuOpen && (
+                        <div className="absolute right-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-[12px] shadow-xl overflow-hidden z-50">
+                          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#172033] truncate">
+                                {authUser.username}님
+                                {typeMeta && (
+                                  <>
+                                    <span className="font-medium text-slate-400"> · </span>
+                                    <span
+                                      className={`font-semibold ${
+                                        authUser.accountType === 'operator'
+                                          ? 'text-purple-800'
+                                          : 'text-emerald-600'
+                                      }`}
+                                    >
+                                      {typeMeta.shortLabel}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 mt-1">
+                                {typeMeta ? `${typeMeta.startHeading} · ` : ''}
+                                저장된 분석 {analysisHistory.length}건
+                              </div>
+                            </div>
+                            <History className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                          </div>
+
+                          {!authUser.accountType && onSelectAccountType && (
+                            <div className="px-4 py-2.5 bg-blue-50/50 border-b border-slate-200 space-y-1.5">
+                              <div className="text-[11px] font-semibold text-slate-700">
+                                계정 이용 유형을 선택해 주세요
+                              </div>
+                              <div className="flex flex-col gap-1.5">
+                                {(['operator', 'tenant'] as const).map((t) => (
+                                  <button
+                                    key={t}
+                                    type="button"
+                                    onClick={() => onSelectAccountType(t)}
+                                    className="w-full text-left px-2.5 py-1.5 text-[11px] font-semibold text-[#172033] bg-white hover:bg-blue-50 border border-slate-200 hover:border-[#2563EB] rounded-[6px] transition-colors cursor-pointer"
+                                  >
+                                    {USER_ACCOUNT_TYPE_META[t].shortLabel}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
 
                     {analysisHistory.length === 0 ? (
                       <div className="p-4 text-center space-y-2.5">
@@ -267,6 +354,9 @@ export const Header: React.FC<HeaderProps> = ({
                     )}
                   </div>
                 )}
+                    </>
+                  );
+                })()}
               </div>
             ) : (
               <button
@@ -282,7 +372,23 @@ export const Header: React.FC<HeaderProps> = ({
                 title="로그인 또는 회원가입하기"
               >
                 <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span>Guest님</span>
+                <span>
+                  Guest님
+                  {guestAccountType && (
+                    <>
+                      <span className="font-normal text-slate-400"> · </span>
+                      <span
+                        className={`font-semibold ${
+                          guestAccountType === 'operator'
+                            ? 'text-purple-800'
+                            : 'text-emerald-600'
+                        }`}
+                      >
+                        {USER_ACCOUNT_TYPE_META[guestAccountType].shortLabel}
+                      </span>
+                    </>
+                  )}
+                </span>
               </button>
             )}
           </div>

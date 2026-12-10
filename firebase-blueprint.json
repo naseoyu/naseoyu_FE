@@ -24,6 +24,12 @@
           "description": "User email address (PII, owner-only read).",
           "maxLength": 120
         },
+        "accountType": {
+          "type": "string",
+          "description": "Account persona chosen at sign-up: operator (구축·운영자) or tenant (GPU·센터 이용자).",
+          "enum": ["operator", "tenant"],
+          "maxLength": 20
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -92,7 +98,7 @@
         },
         "aidcSpecs": {
           "type": "object",
-          "description": "AIDC infrastructure and operating specification object."
+          "description": "AIDC infrastructure and operating specification object (including optional gpuCount, operator gpuSystems array, and tenant marginRate)."
         },
         "documents": {
           "type": "array",

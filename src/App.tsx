@@ -16,6 +16,7 @@ import {
   AnalysisHistoryEntry,
   AdditionalAnalysisPayload,
   AuthUser,
+  UserAccountType,
 } from './types';
 import { SAMPLE_DATA_CENTER_PRESETS } from './data/costTaxonomyData';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
@@ -28,12 +29,22 @@ import { DashboardPreviewPage } from './pages/DashboardPreviewPage';
 import { auth } from './firebase';
 // 분석은 BE(BE1 Agent + 기준 Excel 모델)가 수행한다. 업로드 → 누락값 선택 → 분석 → 보고서는 이 모달에서 진행
 import { MissingCostSelectionModal } from './components/be1/MissingCostSelectionModal';
+import { GuestRoleSelectionModal } from './components/auth/GuestRoleSelectionModal';
 import {
   deleteHistoryEntryFromFirestore,
   ensureUserProfile,
   saveHistoryEntryToFirestore,
+  setUserAccountTypeOnce,
   subscribeUserHistories,
 } from './services/firebasePersistence';
+import {
+  Be1AnalysisRunState,
+  Be1IntakeCheckState,
+  Be1Preview,
+  Be1RequestError,
+  computeIntakeSignature,
+  requestPreview,
+} from './services/be1Api';
 
 const INITIAL_AIDC_SPECS: AidcProjectSpecs = {
   commencementDate: '',
@@ -64,6 +75,22 @@ function getEntrySignature(entry: AnalysisHistoryEntry): string {
   const docKey = entry.documents.map((d) => `${d.id}:${d.name}`).join(',');
   return `${entry.id}|${entry.title}|${entry.memo}|${entry.result?.generatedAt ?? 'none'}|${docKey}`;
 }
+
+const INITIAL_BE1_INTAKE_STATE: Be1IntakeCheckState = {
+  status: 'idle',
+  signature: null,
+  preview: null,
+  errorMessage: null,
+  errorDetails: [],
+  checkedAt: null,
+};
+
+const INITIAL_BE1_ANALYSIS_STATE: Be1AnalysisRunState = {
+  state: 'idle',
+  runId: null,
+  stage: null,
+  message: null,
+};
 
 function loadInitialHistory(): AnalysisHistoryEntry[] {
   try {
@@ -100,12 +127,26 @@ export default function App() {
   const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
   const [firestoreFatalError, setFirestoreFatalError] = useState<Error | null>(null);
   const [isAuthPopupOpen, setIsAuthPopupOpen] = useState<boolean>(false);
+  const [guestAccountType, setGuestAccountType] =
+    useState<UserAccountType | null>(null);
+  const [isGuestRoleModalOpen, setIsGuestRoleModalOpen] =
+    useState<boolean>(false);
+  const [pendingGuestPreset, setPendingGuestPreset] =
+    useState<PresetSampleDoc | null>(null);
   const [chatMessages, setChatMessages] = useState<PromptChatMessage[]>([]);
   const [isBe1ModalOpen, setIsBe1ModalOpen] = useState<boolean>(false);
+  const [be1IntakeState, setBe1IntakeState] = useState<Be1IntakeCheckState>(
+    INITIAL_BE1_INTAKE_STATE
+  );
+  const [be1AnalysisState, setBe1AnalysisState] = useState<Be1AnalysisRunState>(
+    INITIAL_BE1_ANALYSIS_STATE
+  );
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lastSyncedRunKeyRef = useRef<number | null>(null);
   const syncedEntrySignaturesRef = useRef<Map<string, string>>(new Map());
   const prevAuthUidRef = useRef<string | null>(null);
+  const intakeAbortRef = useRef<AbortController | null>(null);
+  const lastAutoDocKeyRef = useRef<string>('');
 
   useEffect(() => {
     const matched = analysisHistory.find((e) => e.runKey === analysisRunKey);
@@ -221,8 +262,19 @@ export default function App() {
           });
         }
       }
+    } else if (page === 'upload') {
+      if (!authUser && !guestAccountType) {
+        setPendingGuestPreset(null);
+        setIsGuestRoleModalOpen(true);
+        return;
+      }
     } else if (page === 'analysis_loading') {
       // 별도 로딩 페이지 없이 업로드 화면의 분석 모달에서 진행한다
+      if (!authUser && !guestAccountType) {
+        setPendingGuestPreset(null);
+        setIsGuestRoleModalOpen(true);
+        return;
+      }
       setCurrentPage('upload');
       if (uploadedDocs.length > 0) setIsBe1ModalOpen(true);
       scrollToTop();
@@ -232,12 +284,7 @@ export default function App() {
     scrollToTop();
   };
 
-  const handleStartUpload = () => {
-    setCurrentPage('upload');
-    scrollToTop();
-  };
-
-  const handleSelectPreset = (preset: PresetSampleDoc) => {
+  const applyPresetAndGoUpload = useCallback((preset: PresetSampleDoc) => {
     const doc: UploadedDataCenterDoc = {
       id: preset.id,
       name: preset.name,
@@ -251,6 +298,38 @@ export default function App() {
       if (prev.some((d) => d.id === doc.id)) return prev;
       return [...prev, doc];
     });
+    setCurrentPage('upload');
+    scrollToTop();
+  }, []);
+
+  const handleStartUpload = () => {
+    if (!authUser && !guestAccountType) {
+      setPendingGuestPreset(null);
+      setIsGuestRoleModalOpen(true);
+      return;
+    }
+    setCurrentPage('upload');
+    scrollToTop();
+  };
+
+  const handleSelectPreset = (preset: PresetSampleDoc) => {
+    if (!authUser && !guestAccountType) {
+      setPendingGuestPreset(preset);
+      setIsGuestRoleModalOpen(true);
+      return;
+    }
+    applyPresetAndGoUpload(preset);
+  };
+
+  const handleConfirmGuestRole = (selectedType: UserAccountType) => {
+    setGuestAccountType(selectedType);
+    setIsGuestRoleModalOpen(false);
+    if (pendingGuestPreset) {
+      const preset = pendingGuestPreset;
+      setPendingGuestPreset(null);
+      applyPresetAndGoUpload(preset);
+      return;
+    }
     setCurrentPage('upload');
     scrollToTop();
   };
@@ -584,7 +663,97 @@ export default function App() {
     });
   };
 
+  const runBackendIntakeCheck = useCallback(
+    async (
+      docsToCheck: UploadedDataCenterDoc[] = uploadedDocs,
+      specsToCheck: AidcProjectSpecs = aidcSpecs,
+      titleToCheck: string = analysisTitle
+    ) => {
+      intakeAbortRef.current?.abort();
+      if (docsToCheck.length === 0) {
+        setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+        return;
+      }
+
+      const controller = new AbortController();
+      intakeAbortRef.current = controller;
+      const sig = computeIntakeSignature(docsToCheck, specsToCheck, titleToCheck);
+
+      setBe1IntakeState((prev) => ({
+        ...prev,
+        status: 'checking',
+        errorMessage: null,
+        errorDetails: [],
+      }));
+
+      try {
+        const preview = await requestPreview(
+          docsToCheck,
+          specsToCheck,
+          titleToCheck,
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        const canAnalyze =
+          Boolean(preview.analysis_readiness?.can_analyze) &&
+          (preview.analysis_readiness?.blocking_reasons?.length ?? 0) === 0;
+        setBe1IntakeState({
+          status: canAnalyze ? 'verified' : 'blocked',
+          signature: sig,
+          preview,
+          errorMessage: null,
+          errorDetails: [],
+          checkedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        const body = err instanceof Be1RequestError ? err.body : null;
+        setBe1IntakeState({
+          status: 'error',
+          signature: sig,
+          preview: null,
+          errorMessage:
+            body?.error ||
+            (err instanceof Error ? err.message : '분석 서버와 연결할 수 없습니다.'),
+          errorDetails: body?.details || [],
+          checkedAt: new Date().toISOString(),
+        });
+      }
+    },
+    [uploadedDocs, aidcSpecs, analysisTitle]
+  );
+
+  useEffect(() => {
+    const docKey = uploadedDocs
+      .map(
+        (d) =>
+          `${d.id}:${d.originalFileName || d.name}:${d.sizeBytes}:${d.base64Data ? d.base64Data.length : 0}`
+      )
+      .join('|');
+
+    if (docKey === lastAutoDocKeyRef.current) return;
+    lastAutoDocKeyRef.current = docKey;
+
+    setBe1AnalysisState(INITIAL_BE1_ANALYSIS_STATE);
+
+    if (uploadedDocs.length === 0) {
+      intakeAbortRef.current?.abort();
+      setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+      return;
+    }
+
+    const hasFileContent = uploadedDocs.some((d) => Boolean(d.base64Data));
+    if (hasFileContent) {
+      void runBackendIntakeCheck(uploadedDocs, aidcSpecs, analysisTitle);
+    } else {
+      intakeAbortRef.current?.abort();
+      setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+    }
+  }, [uploadedDocs, aidcSpecs, analysisTitle, runBackendIntakeCheck]);
+
   const resetWorkspaceState = useCallback(() => {
+    intakeAbortRef.current?.abort();
+    lastAutoDocKeyRef.current = '';
     setUploadedDocs([]);
     setAnalysisTitle('');
     setAnalysisRequest('');
@@ -597,6 +766,11 @@ export default function App() {
     setIsAdditionalRun(false);
     setAddedDocCount(0);
     setChatMessages([]);
+    setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+    setBe1AnalysisState(INITIAL_BE1_ANALYSIS_STATE);
+    setGuestAccountType(null);
+    setIsGuestRoleModalOpen(false);
+    setPendingGuestPreset(null);
     setAnalysisRunKey((k) => Math.max(k + 1, Date.now()));
   }, []);
 
@@ -713,6 +887,8 @@ export default function App() {
   };
 
   const handleNewAnalysis = () => {
+    intakeAbortRef.current?.abort();
+    lastAutoDocKeyRef.current = '';
     setUploadedDocs([]);
     setAnalysisTitle('');
     setAnalysisRequest('');
@@ -724,6 +900,8 @@ export default function App() {
     setActiveHistoryId(null);
     setIsAdditionalRun(false);
     setAddedDocCount(0);
+    setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+    setBe1AnalysisState(INITIAL_BE1_ANALYSIS_STATE);
     setAnalysisRunKey((k) => Math.max(k + 1, Date.now()));
     setCurrentPage('upload');
     scrollToTop();
@@ -773,6 +951,10 @@ export default function App() {
     currentPage === 'analysis_loading' ||
     currentPage === 'dashboard_preview';
 
+  const effectiveAccountType: UserAccountType | null = authUser
+    ? (authUser.accountType ?? null)
+    : guestAccountType;
+
   const activeDocs =
     uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
 
@@ -789,9 +971,17 @@ export default function App() {
           onNavigate={handleNavigate}
           uploadedCount={uploadedDocs.length}
           authUser={authUser}
+          guestAccountType={guestAccountType}
           analysisHistory={analysisHistory}
           onSelectHistoryEntry={handleSelectHistoryEntryFromHeader}
           onViewSavedResults={handleViewSavedResults}
+          onSelectAccountType={(nextType: UserAccountType) => {
+            if (!authUser) return;
+            setAuthUser({ ...authUser, accountType: nextType });
+            void setUserAccountTypeOnce(authUser.id, nextType).catch((err) => {
+              if (err instanceof Error) setFirestoreFatalError(err);
+            });
+          }}
           onLogout={handleLogout}
           onOpenAuth={handleOpenAuthFromHeader}
         />
@@ -845,6 +1035,7 @@ export default function App() {
               <div className="flex-1">
                 {currentPage === 'upload' && (
                   <UploadPage
+                    accountType={effectiveAccountType}
                     uploadedDocs={uploadedDocs}
                     analysisTitle={analysisTitle}
                     analysisRequest={analysisRequest}
@@ -853,6 +1044,15 @@ export default function App() {
                     focusArea={focusArea}
                     aidcSpecs={aidcSpecs}
                     chatMessages={chatMessages}
+                    be1IntakeState={be1IntakeState}
+                    be1AnalysisState={be1AnalysisState}
+                    hasBackendResult={Boolean(analysisResult?.be1Report)}
+                    isIntakeStale={
+                      be1IntakeState.signature !== null &&
+                      be1IntakeState.signature !==
+                        computeIntakeSignature(uploadedDocs, aidcSpecs, analysisTitle)
+                    }
+                    onCheckIntake={() => void runBackendIntakeCheck()}
                     onAddDocs={handleAddDocs}
                     onRemoveDoc={handleRemoveDoc}
                     onUpdateDocTitle={handleUpdateDocTitle}
@@ -872,6 +1072,47 @@ export default function App() {
                   docs={uploadedDocs}
                   specs={aidcSpecs}
                   analysisTitle={analysisTitle}
+                  verifiedPreview={
+                    be1IntakeState.signature !== null &&
+                    be1IntakeState.signature ===
+                      computeIntakeSignature(uploadedDocs, aidcSpecs, analysisTitle) &&
+                    (be1IntakeState.status === 'verified' ||
+                      be1IntakeState.status === 'blocked')
+                      ? be1IntakeState.preview
+                      : null
+                  }
+                  onPreviewResolved={(preview: Be1Preview) => {
+                    const canAnalyze =
+                      Boolean(preview.analysis_readiness?.can_analyze) &&
+                      (preview.analysis_readiness?.blocking_reasons?.length ?? 0) === 0;
+                    setBe1IntakeState({
+                      status: canAnalyze ? 'verified' : 'blocked',
+                      signature: computeIntakeSignature(
+                        uploadedDocs,
+                        aidcSpecs,
+                        analysisTitle
+                      ),
+                      preview,
+                      errorMessage: null,
+                      errorDetails: [],
+                      checkedAt: new Date().toISOString(),
+                    });
+                  }}
+                  onPreviewError={(message: string, details: string[]) => {
+                    setBe1IntakeState({
+                      status: 'error',
+                      signature: computeIntakeSignature(
+                        uploadedDocs,
+                        aidcSpecs,
+                        analysisTitle
+                      ),
+                      preview: null,
+                      errorMessage: message,
+                      errorDetails: details,
+                      checkedAt: new Date().toISOString(),
+                    });
+                  }}
+                  onAnalysisStateChange={setBe1AnalysisState}
                   onClose={() => setIsBe1ModalOpen(false)}
                   onCompleted={handleBe1Completed}
                 />
@@ -902,6 +1143,16 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <GuestRoleSelectionModal
+        isOpen={isGuestRoleModalOpen}
+        initialType={guestAccountType}
+        onClose={() => {
+          setIsGuestRoleModalOpen(false);
+          setPendingGuestPreset(null);
+        }}
+        onConfirm={handleConfirmGuestRole}
+      />
     </div>
   );
 }

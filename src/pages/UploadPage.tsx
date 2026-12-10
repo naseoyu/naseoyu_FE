@@ -23,11 +23,15 @@ import {
   AnalysisTimeframe,
   AnalysisFocusArea,
   AidcProjectSpecs,
+  AidcGpuSystemEntry,
   PromptChatMessage,
+  UserAccountType,
 } from '../types';
 import { SAMPLE_DATA_CENTER_PRESETS } from '../data/costTaxonomyData';
+import type { Be1AnalysisRunState, Be1IntakeCheckState } from '../services/be1Api';
 
 interface UploadPageProps {
+  accountType?: UserAccountType | null;
   uploadedDocs: UploadedDataCenterDoc[];
   analysisTitle: string;
   analysisRequest: string;
@@ -36,6 +40,11 @@ interface UploadPageProps {
   focusArea: AnalysisFocusArea;
   aidcSpecs: AidcProjectSpecs;
   chatMessages: PromptChatMessage[];
+  be1IntakeState: Be1IntakeCheckState;
+  be1AnalysisState: Be1AnalysisRunState;
+  hasBackendResult?: boolean;
+  isIntakeStale: boolean;
+  onCheckIntake: () => void;
   onAddDocs: (docs: UploadedDataCenterDoc[]) => void;
   onRemoveDoc: (docId: string) => void;
   onUpdateDocTitle: (docId: string, newTitle: string, isCustomTitle?: boolean) => void;
@@ -175,8 +184,10 @@ const STORAGE_PER_GPU_REQUIREMENTS: Record<string, string> = {
 };
 
 const DIA_BANDWIDTH_PRESETS = ['10 Gbps', '100 Gbps', '400 Gbps'];
+const MARGIN_RATE_PRESETS = ['5', '10', '15', '20'];
 
 export const UploadPage: React.FC<UploadPageProps> = ({
+  accountType = null,
   uploadedDocs,
   analysisTitle: _analysisTitle,
   analysisRequest,
@@ -185,6 +196,11 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   focusArea,
   aidcSpecs,
   chatMessages: _chatMessages,
+  be1IntakeState,
+  be1AnalysisState,
+  hasBackendResult = false,
+  isIntakeStale,
+  onCheckIntake,
   onAddDocs,
   onRemoveDoc,
   onUpdateDocTitle,
@@ -277,6 +293,79 @@ export const UploadPage: React.FC<UploadPageProps> = ({
         calculateUsageEndDate(nextSpecs.commencementDate, nextSpecs.usageDuration) ?? '';
     }
     onChangeAidcSpecs(nextSpecs);
+  };
+
+  const isOperator = accountType === 'operator';
+  const isTenant = accountType === 'tenant';
+  const gpuSystemEntries: AidcGpuSystemEntry[] =
+    aidcSpecs.gpuSystems && aidcSpecs.gpuSystems.length > 0
+      ? aidcSpecs.gpuSystems
+      : [
+          {
+            id: 'gpu-sys-1',
+            gpuSystemType: aidcSpecs.gpuSystemType || '',
+            gpuConfig: aidcSpecs.gpuConfig || '',
+            gpuCoolingType: aidcSpecs.gpuCoolingType || '',
+            gpuCount: aidcSpecs.gpuCount || '',
+          },
+        ];
+
+  const syncGpuSystems = (nextEntries: AidcGpuSystemEntry[]) => {
+    const primary =
+      nextEntries.find((entry) => entry.gpuSystemType || entry.gpuCount) ??
+      nextEntries[0];
+    onChangeAidcSpecs({
+      ...aidcSpecs,
+      gpuSystems: nextEntries,
+      gpuSystemType: primary?.gpuSystemType ?? '',
+      gpuConfig: primary?.gpuConfig ?? '',
+      gpuCoolingType: primary?.gpuCoolingType ?? '',
+      gpuCount: primary?.gpuCount ?? '',
+    });
+  };
+
+  const handleAddGpuSystem = () => {
+    if (gpuSystemEntries.length >= 20) return;
+    syncGpuSystems([
+      ...gpuSystemEntries,
+      {
+        id: `gpu-sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        gpuSystemType: '',
+        gpuConfig: '',
+        gpuCoolingType: '',
+        gpuCount: '',
+      },
+    ]);
+  };
+
+  const handleRemoveGpuSystem = (entryId: string) => {
+    if (gpuSystemEntries.length <= 1) return;
+    syncGpuSystems(gpuSystemEntries.filter((entry) => entry.id !== entryId));
+  };
+
+  const handleUpdateGpuSystemType = (entryId: string, val: string) => {
+    const spec = GPU_SYSTEM_SPECS[val];
+    syncGpuSystems(
+      gpuSystemEntries.map((entry) =>
+        entry.id === entryId
+          ? {
+              ...entry,
+              gpuSystemType: val,
+              gpuConfig: spec?.gpuConfig ?? '',
+              gpuCoolingType: spec?.coolingType ?? '',
+            }
+          : entry
+      )
+    );
+  };
+
+  const handleUpdateGpuSystemCount = (entryId: string, rawCount: string) => {
+    const cleaned = rawCount.replace(/[^0-9]/g, '');
+    syncGpuSystems(
+      gpuSystemEntries.map((entry) =>
+        entry.id === entryId ? { ...entry, gpuCount: cleaned } : entry
+      )
+    );
   };
 
   const getSelectedDurationYears = (durationText: string): number => {
@@ -797,7 +886,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                 <div className="p-3 rounded-[10px] bg-blue-50/60 border border-blue-200 text-xs text-[#172033] flex items-center gap-2.5">
                   <FileCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
                   <p>
-                    <strong>{uploadedDocs.length}건 서류 준비 완료:</strong> 위 제목을 클릭해 언제든 수정할 수 있습니다.
+                    <strong>{uploadedDocs.length}건 서류 첨부됨:</strong> 위 제목을 클릭해 언제든 수정할 수 있습니다.
                   </p>
                 </div>
               </div>
@@ -850,10 +939,246 @@ export const UploadPage: React.FC<UploadPageProps> = ({
               </div>
             </div>
 
-            <div className="mt-6 pt-5 border-t border-slate-200 text-[11px] text-slate-500 leading-relaxed">
-              업로드한 CSV·DOCX·PDF의 비용 항목 추출과 누락 항목 확인은 <b>분석 시작</b>을 누르면 진행됩니다.
-              누락 항목의 추정값(기준 Excel 모델 계산)은 자동 적용되지 않으며, 항목별로 포함 여부를 직접 선택합니다.
-            </div>
+            {/* 단계별 LLM 분석 프로세스 (STEP 1만 업로드 화면에 배치, STEP 2·3은 분석 실행 단계) */}
+            {(() => {
+              const hasDocs = uploadedDocs.length > 0;
+              const hasFileContent = uploadedDocs.some((d) => Boolean(d.base64Data));
+              const step1Phase:
+                | 'waiting_upload'
+                | 'unverified'
+                | 'stale'
+                | 'checking'
+                | 'verified'
+                | 'blocked'
+                | 'error' = !hasDocs
+                ? 'waiting_upload'
+                : be1IntakeState.status === 'checking'
+                  ? 'checking'
+                  : isIntakeStale
+                    ? 'stale'
+                    : be1IntakeState.status === 'idle'
+                      ? 'unverified'
+                      : be1IntakeState.status;
+
+              const preview = be1IntakeState.preview;
+              const presentItemsCount = preview
+                ? preview.items.filter((it) => it.present_in_files).length
+                : 0;
+              const blockingReasons =
+                preview?.analysis_readiness?.blocking_reasons ?? [];
+
+              const step23Running = be1AnalysisState.state === 'running';
+              const step23Done =
+                be1AnalysisState.state === 'completed' &&
+                hasBackendResult &&
+                !isIntakeStale;
+
+              return (
+                <div className="mt-6 pt-5 border-t border-slate-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h3 className="text-xs font-bold text-[#172033]">
+                      단계별 LLM 분석 프로세스
+                    </h3>
+                    <span
+                      className={`text-[11px] ${
+                        step23Done || step23Running
+                          ? 'text-emerald-600 font-semibold'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {step23Running
+                        ? `STEP 2·3 실행 중 (${be1AnalysisState.message || be1AnalysisState.stage || '진행 중'})`
+                        : step23Done
+                          ? 'STEP 2·3 분석 완료'
+                          : 'STEP 2·3은 분석 실행 단계에서 이어집니다'}
+                    </span>
+                  </div>
+
+                  {/* STEP 1 */}
+                  <div
+                    className={`rounded-[12px] border p-4 sm:p-5 transition-colors ${
+                      step1Phase === 'verified'
+                        ? 'border-emerald-200 bg-emerald-50/30'
+                        : step1Phase === 'error'
+                          ? 'border-red-200 bg-red-50/30'
+                          : step1Phase === 'blocked' || step1Phase === 'stale'
+                            ? 'border-amber-200 bg-amber-50/30'
+                            : 'border-slate-200 bg-slate-50/40'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <div
+                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 tabular-nums transition-colors ${
+                          step1Phase === 'verified' || step1Phase === 'checking'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : step1Phase === 'error'
+                              ? 'bg-red-100 text-red-600'
+                              : step1Phase === 'blocked' || step1Phase === 'stale'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-slate-200/80 text-slate-500'
+                        }`}
+                      >
+                        1
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="text-sm font-bold text-[#172033]">
+                              STEP 1. 문서 읽기 및 AIDC 운영 데이터 확인
+                            </span>
+                            <span
+                              className={`text-xs font-medium ${
+                                step1Phase === 'verified' || step1Phase === 'checking'
+                                  ? 'text-emerald-700'
+                                  : step1Phase === 'error'
+                                    ? 'text-red-600'
+                                    : step1Phase === 'blocked' ||
+                                        step1Phase === 'stale' ||
+                                        step1Phase === 'unverified'
+                                      ? 'text-amber-700'
+                                      : 'text-slate-400'
+                              }`}
+                            >
+                              ·{' '}
+                              {step1Phase === 'waiting_upload'
+                                ? '문서 업로드 대기'
+                                : step1Phase === 'checking'
+                                  ? '백엔드에서 문서 확인 중...'
+                                  : step1Phase === 'verified'
+                                    ? `${presentItemsCount}개 항목 · ${preview?.analysis_readiness.actual_value_count ?? 0}건 값 확인`
+                                    : step1Phase === 'blocked'
+                                      ? '분석 조건 보완 필요'
+                                      : step1Phase === 'error'
+                                        ? '백엔드 확인 실패'
+                                        : step1Phase === 'stale'
+                                          ? '입력 조건 변경됨'
+                                          : hasFileContent
+                                            ? '백엔드 확인 대기'
+                                            : '원본 파일 업로드 필요'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0 ml-auto">
+                            {hasDocs && step1Phase !== 'checking' && (
+                              <button
+                                type="button"
+                                onClick={onCheckIntake}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 hover:border-[#2563EB] hover:text-[#2563EB] rounded-[7px] transition-colors cursor-pointer shrink-0"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                <span>
+                                  {step1Phase === 'verified' ? '다시 확인' : '백엔드 확인'}
+                                </span>
+                              </button>
+                            )}
+                            {step1Phase === 'verified' ? (
+                              <span
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600"
+                                title="백엔드 문서 확인 완료"
+                              >
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                <span>완료</span>
+                              </span>
+                            ) : step1Phase === 'checking' ? (
+                              <span
+                                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600"
+                                title="백엔드 문서 확인 중"
+                              >
+                                <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                                <span>확인 중</span>
+                              </span>
+                            ) : step1Phase === 'error' ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600">
+                                <AlertCircle className="w-4 h-4 text-red-600" />
+                                <span>실패</span>
+                              </span>
+                            ) : step1Phase === 'blocked' || step1Phase === 'stale' ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
+                                <AlertCircle className="w-4 h-4 text-amber-600" />
+                                <span>{step1Phase === 'stale' ? '재확인 필요' : '보완 필요'}</span>
+                              </span>
+                            ) : (
+                              <span className="text-xs font-medium text-slate-400">
+                                대기
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          PDF 문서를 업로드하거나 위 표준 샘플 문서를 선택하면 문서를 읽어 11대 비용 항목의 존재 여부를 자동으로 판별합니다.
+                        </p>
+
+                        {step1Phase === 'error' && be1IntakeState.errorMessage && (
+                          <div className="mt-3 p-2.5 rounded-[8px] bg-white border border-red-200 text-[11px] text-red-700 space-y-1">
+                            <div className="font-semibold">
+                              {be1IntakeState.errorMessage}
+                            </div>
+                            {be1IntakeState.errorDetails.map((d, idx) => (
+                              <div key={idx} className="text-red-600">
+                                {d}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {step1Phase === 'blocked' && blockingReasons.length > 0 && (
+                          <div className="mt-3 p-2.5 rounded-[8px] bg-white border border-amber-200 text-[11px] text-amber-800 space-y-1">
+                            <div className="font-semibold">
+                              백엔드에서 다음 사유로 분석 진행이 보류되었습니다:
+                            </div>
+                            <ul className="list-disc pl-4 space-y-0.5">
+                              {blockingReasons.map((reason, idx) => (
+                                <li key={idx}>{reason}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {(step1Phase === 'verified' || step1Phase === 'blocked') &&
+                          preview && (
+                            <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-2">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 font-mono">
+                                  intake: {preview.intake_id.slice(0, 8)}
+                                </span>
+                                {Object.entries(preview.missing_summary).map(
+                                  ([label, count]) => (
+                                    <span
+                                      key={label}
+                                      className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 tabular-nums"
+                                    >
+                                      {label} {count}칸
+                                    </span>
+                                  )
+                                )}
+                              </div>
+                              {preview.items.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {preview.items.map((item) => (
+                                    <span
+                                      key={item.item_number}
+                                      className={`px-2 py-0.5 rounded-[6px] text-[11px] border ${
+                                        item.present_in_files
+                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800 font-medium'
+                                          : 'bg-white border-slate-200 text-slate-500'
+                                      }`}
+                                    >
+                                      {item.item_number}. {item.label}
+                                      {item.present_in_files ? ' (확인)' : ' (누락)'}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
         {/* AIDC Infrastructure & Operation Specifications Card */}
@@ -890,7 +1215,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="flex flex-col gap-6">
             {/* 1. AIDC 사용 시점, GPU서버 가동 시점(Commencement date) */}
             <div>
               <label
@@ -1049,102 +1374,265 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             </div>
 
             {/* 3. 사용하고자 하는 GPU System 종류를 선택하시오. */}
-            <div>
-              <label
-                htmlFor="aidc-gpu-system"
-                className="block text-xs font-semibold text-[#172033] mb-2"
-              >
-                3. 사용하고자 하는 GPU System 종류를 선택하시오.
-              </label>
-              <select
-                id="aidc-gpu-system"
-                value={
-                  (GPU_SYSTEM_OPTIONS as readonly string[]).includes(aidcSpecs.gpuSystemType)
-                    ? aidcSpecs.gpuSystemType
-                    : ''
-                }
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const spec = GPU_SYSTEM_SPECS[val];
-                  onChangeAidcSpecs({
-                    ...aidcSpecs,
-                    gpuSystemType: val,
-                    gpuConfig: spec?.gpuConfig ?? '',
-                    gpuCoolingType: spec?.coolingType ?? '',
-                  });
-                }}
-                className="w-full px-3.5 py-2.5 text-sm text-[#172033] bg-slate-50 border border-slate-200 rounded-[10px] focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
-              >
-                <option value="">GPU System 종류를 선택하세요</option>
-                {GPU_SYSTEM_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-
-              <div className="mt-3 space-y-2.5">
-                <div>
-                  <span className="block text-xs font-semibold text-[#172033] mb-1.5">
-                    GPU 구성
-                  </span>
-                  <div
-                    aria-live="polite"
-                    className={`w-full px-3.5 py-2.5 text-xs rounded-[10px] border transition-colors leading-relaxed ${
-                      GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]
-                        ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
-                        : 'bg-slate-50 border-slate-200 text-slate-400'
-                    }`}
-                  >
-                    {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.gpuConfig ??
-                      'GPU System 종류를 선택하면 GPU 구성이 표시됩니다.'}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="block text-xs font-semibold text-[#172033] mb-1.5">
-                    데이터센터 권장 냉각 방식
-                  </span>
-                  <div
-                    aria-live="polite"
-                    className={`w-full px-3.5 py-2.5 text-xs rounded-[10px] border transition-colors leading-relaxed ${
-                      GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]
-                        ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
-                        : 'bg-slate-50 border-slate-200 text-slate-400'
-                    }`}
-                  >
-                    {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.coolingType ??
-                      'GPU System 종류를 선택하면 권장 냉각 방식이 표시됩니다.'}
-                  </div>
-                </div>
-
-                {/* [BE1 연동] 기준 Excel 모델(●Input_Output!C55) 입력: 누락 비용 추정에 필요 */}
-                <div>
+            {isOperator ? (
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                   <label
-                    htmlFor="aidc-gpu-count"
-                    className="block text-xs font-semibold text-[#172033] mb-1.5"
+                    htmlFor={`aidc-gpu-system-${gpuSystemEntries[0]?.id ?? '0'}`}
+                    className="block text-xs font-semibold text-[#172033]"
                   >
-                    GPU System 개수
+                    3. 사용하고자 하는 GPU System 종류를 선택하시오.
                   </label>
-                  <input
-                    id="aidc-gpu-count"
-                    type="number"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    value={aidcSpecs.gpuCount ?? ''}
-                    onChange={(e) =>
-                      onChangeAidcSpecs({
-                        ...aidcSpecs,
-                        gpuCount: e.target.value.replace(/[^0-9]/g, ''),
-                      })
-                    }
-                    placeholder="예: 100 (미입력 시 GPU 규모 기반 추정값을 만들지 않습니다)"
-                    className="w-full px-3.5 py-2.5 text-sm text-[#172033] bg-slate-50 border border-slate-200 rounded-[10px] focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
-                  />
+                  <button
+                    type="button"
+                    onClick={handleAddGpuSystem}
+                    disabled={gpuSystemEntries.length >= 20}
+                    title="GPU System 항목 추가"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#2563EB] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-[7px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>추가</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {gpuSystemEntries.map((entry, idx) => {
+                    const selectedSpec = GPU_SYSTEM_SPECS[entry.gpuSystemType];
+                    const selectId = `aidc-gpu-system-${entry.id}`;
+                    const countId = `aidc-gpu-count-${entry.id}`;
+
+                    return (
+                      <div
+                        key={entry.id}
+                        className="p-3.5 rounded-[12px] border border-slate-200 bg-slate-50/50 space-y-2.5"
+                      >
+                        {gpuSystemEntries.length > 1 && (
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                            <span className="text-xs font-bold text-[#172033] tabular-nums">
+                              GPU System #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveGpuSystem(entry.id)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-red-600 bg-white border border-red-200 hover:bg-red-50 rounded-[6px] transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>삭제</span>
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-stretch">
+                          <div className="lg:col-span-4 flex flex-col">
+                            <label
+                              htmlFor={selectId}
+                              className="block text-[11px] font-semibold text-[#172033] mb-1.5"
+                            >
+                              GPU System
+                            </label>
+                            <select
+                              id={selectId}
+                              value={
+                                (GPU_SYSTEM_OPTIONS as readonly string[]).includes(
+                                  entry.gpuSystemType
+                                )
+                                  ? entry.gpuSystemType
+                                  : ''
+                              }
+                              onChange={(e) =>
+                                handleUpdateGpuSystemType(entry.id, e.target.value)
+                              }
+                              className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
+                            >
+                              <option value="">GPU System 종류 선택</option>
+                              {GPU_SYSTEM_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="lg:col-span-3 flex flex-col">
+                            <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
+                              GPU 구성
+                            </span>
+                            <div
+                              aria-live="polite"
+                              className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
+                                selectedSpec
+                                  ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                                  : 'bg-white border-slate-200 text-slate-400'
+                              }`}
+                            >
+                              {selectedSpec?.gpuConfig ?? '선택 시 자동 표시'}
+                            </div>
+                          </div>
+
+                          <div className="lg:col-span-3 flex flex-col">
+                            <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
+                              데이터센터 권장 냉각 방식
+                            </span>
+                            <div
+                              aria-live="polite"
+                              className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
+                                selectedSpec
+                                  ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                                  : 'bg-white border-slate-200 text-slate-400'
+                              }`}
+                            >
+                              {selectedSpec?.coolingType ?? '선택 시 자동 표시'}
+                            </div>
+                          </div>
+
+                          <div className="lg:col-span-2 flex flex-col">
+                            <label
+                              htmlFor={countId}
+                              className="block text-[11px] font-semibold text-[#172033] mb-1.5"
+                            >
+                              GPU System 개수
+                            </label>
+                            <input
+                              id={countId}
+                              type="number"
+                              min={1}
+                              step={1}
+                              inputMode="numeric"
+                              value={entry.gpuCount ?? ''}
+                              onChange={(e) =>
+                                handleUpdateGpuSystemCount(entry.id, e.target.value)
+                              }
+                              placeholder="예: 100"
+                              className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] tabular-nums"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={handleAddGpuSystem}
+                    disabled={gpuSystemEntries.length >= 20}
+                    className="w-full py-2.5 px-4 rounded-[10px] border border-dashed border-blue-300 bg-blue-50/40 hover:bg-blue-50 hover:border-[#2563EB] text-xs font-semibold text-[#2563EB] flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>GPU System 항목 추가</span>
+                  </button>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="aidc-gpu-system"
+                  className="block text-xs font-semibold text-[#172033] mb-2"
+                >
+                  3. 사용하고자 하는 GPU System 종류를 선택하시오.
+                </label>
+
+                <div className="p-3.5 rounded-[12px] border border-slate-200 bg-slate-50/50">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-stretch">
+                    <div className="lg:col-span-4 flex flex-col">
+                      <label
+                        htmlFor="aidc-gpu-system"
+                        className="block text-[11px] font-semibold text-[#172033] mb-1.5"
+                      >
+                        GPU System
+                      </label>
+                      <select
+                        id="aidc-gpu-system"
+                        value={
+                          (GPU_SYSTEM_OPTIONS as readonly string[]).includes(
+                            aidcSpecs.gpuSystemType
+                          )
+                            ? aidcSpecs.gpuSystemType
+                            : ''
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const spec = GPU_SYSTEM_SPECS[val];
+                          onChangeAidcSpecs({
+                            ...aidcSpecs,
+                            gpuSystemType: val,
+                            gpuConfig: spec?.gpuConfig ?? '',
+                            gpuCoolingType: spec?.coolingType ?? '',
+                          });
+                        }}
+                        className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
+                      >
+                        <option value="">GPU System 종류 선택</option>
+                        {GPU_SYSTEM_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="lg:col-span-3 flex flex-col">
+                      <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
+                        GPU 구성
+                      </span>
+                      <div
+                        aria-live="polite"
+                        className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
+                          GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]
+                            ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                            : 'bg-white border-slate-200 text-slate-400'
+                        }`}
+                      >
+                        {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.gpuConfig ??
+                          '선택 시 자동 표시'}
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-3 flex flex-col">
+                      <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
+                        데이터센터 권장 냉각 방식
+                      </span>
+                      <div
+                        aria-live="polite"
+                        className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
+                          GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]
+                            ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                            : 'bg-white border-slate-200 text-slate-400'
+                        }`}
+                      >
+                        {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.coolingType ??
+                          '선택 시 자동 표시'}
+                      </div>
+                    </div>
+
+                    {/* [BE1 연동] 기준 Excel 모델(●Input_Output!C55) 입력: 누락 비용 추정에 필요 */}
+                    <div className="lg:col-span-2 flex flex-col">
+                      <label
+                        htmlFor="aidc-gpu-count"
+                        className="block text-[11px] font-semibold text-[#172033] mb-1.5"
+                      >
+                        GPU System 개수
+                      </label>
+                      <input
+                        id="aidc-gpu-count"
+                        type="number"
+                        min={1}
+                        step={1}
+                        inputMode="numeric"
+                        value={aidcSpecs.gpuCount ?? ''}
+                        onChange={(e) =>
+                          onChangeAidcSpecs({
+                            ...aidcSpecs,
+                            gpuCount: e.target.value.replace(/[^0-9]/g, ''),
+                          })
+                        }
+                        placeholder="예: 100"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] tabular-nums"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* 4. Storage 구축 용량을 선택하시오. */}
             <div>
@@ -1198,7 +1686,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             </div>
 
             {/* 5. 사용하고자 하는 인터넷전용회선(DIA) Bandwidth 를 입력하시오. */}
-            <div className="md:col-span-2">
+            <div>
               <label
                 htmlFor="aidc-dia-bandwidth"
                 className="block text-xs font-semibold text-[#172033] mb-2"
@@ -1230,6 +1718,56 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* 6. 목표 마진율 입력 (GPU·센터 이용자 전용) */}
+            {isTenant && (
+              <div>
+                <label
+                  htmlFor="aidc-margin-rate"
+                  className="block text-xs font-semibold text-[#172033] mb-2"
+                >
+                  6. 목표 마진율(%)을 입력하시오.
+                </label>
+                <div className="relative">
+                  <input
+                    id="aidc-margin-rate"
+                    type="text"
+                    inputMode="decimal"
+                    value={aidcSpecs.marginRate ?? ''}
+                    onChange={(e) => {
+                      const cleaned = e.target.value
+                        .replace(/[^0-9.]/g, '')
+                        .replace(/(\..*)\./g, '$1');
+                      updateSpec('marginRate', cleaned);
+                    }}
+                    placeholder="예: 10 (소수점 입력 가능)"
+                    className="w-full pl-3.5 pr-10 py-2.5 text-sm text-[#172033] bg-slate-50 border border-slate-200 rounded-[10px] focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] placeholder:text-slate-400 tabular-nums"
+                  />
+                  <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500">
+                    %
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {MARGIN_RATE_PRESETS.map((rate) => (
+                    <button
+                      key={rate}
+                      type="button"
+                      onClick={() => updateSpec('marginRate', rate)}
+                      className={`px-2.5 py-1 text-[11px] font-medium rounded-[6px] border transition-colors cursor-pointer tabular-nums ${
+                        aidcSpecs.marginRate === rate
+                          ? 'bg-blue-50 text-[#2563EB] border-blue-200 font-semibold'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      {rate}%
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
+                  ※ GPU·센터 이용자의 예상 이용요금 산정 시 원가에 반영할 목표 마진율(%)을 입력해 주세요.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 

@@ -11,7 +11,11 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { SAMPLE_DATA_CENTER_PRESETS } from '../data/costTaxonomyData';
-import { AuthUser, PresetSampleDoc } from '../types';
+import {
+  AuthUser,
+  PresetSampleDoc,
+  USER_ACCOUNT_TYPE_META,
+} from '../types';
 import { CostCategoryTaxonomy } from '../components/cost/CostCategoryTaxonomy';
 import { AuthPopup } from '../components/auth/AuthPopup';
 
@@ -103,7 +107,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="flex flex-wrap items-center gap-2 px-4 py-3 rounded-[12px] bg-blue-50/70 border border-blue-200/80">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[#172033]">
                     <UserCheck className="w-4 h-4 text-[#2563EB]" />
-                    <span>{authUser.username}님</span>
+                    <span>
+                      {authUser.username}님
+                      {authUser.accountType && (
+                        <>
+                          <span className="font-medium text-slate-400"> · </span>
+                          <span
+                            className={`font-semibold ${
+                              authUser.accountType === 'operator'
+                                ? 'text-purple-800'
+                                : 'text-emerald-600'
+                            }`}
+                          >
+                            {USER_ACCOUNT_TYPE_META[authUser.accountType].shortLabel}
+                          </span>
+                        </>
+                      )}
+                    </span>
                   </div>
                   {savedHistoryCount > 0 && (
                     <button

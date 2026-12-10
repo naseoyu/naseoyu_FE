@@ -14,14 +14,22 @@ import {
   EyeOff,
   AlertCircle,
   Loader2,
+  Building2,
+  Cpu,
+  CheckCircle2,
 } from 'lucide-react';
 import { auth } from '../../firebase';
 import {
   ensureUserProfile,
+  setPendingRegistrationProfile,
   usernameToAuthEmail,
 } from '../../services/firebasePersistence';
 
-import type { AuthUser } from '../../types';
+import {
+  USER_ACCOUNT_TYPE_META,
+  type AuthUser,
+  type UserAccountType,
+} from '../../types';
 
 interface AuthPopupProps {
   isOpen: boolean;
@@ -73,6 +81,7 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
   onAuthSuccess,
 }) => {
   const [mode, setMode] = useState<AuthMode>('login');
+  const [accountType, setAccountType] = useState<UserAccountType | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -111,6 +120,11 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
+    if (mode === 'register' && !accountType) {
+      setErrorMsg('구축·운영자 가입 또는 GPU·센터 이용자 가입 중 하나를 선택해 주세요.');
+      return;
+    }
+
     const trimmedId = username.trim();
     if (trimmedId.length < 2 || trimmedId.length > 30) {
       setErrorMsg('아이디는 2자 이상 30자 이하로 입력해 주세요.');
@@ -133,14 +147,15 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
     try {
       const syntheticEmail = await usernameToAuthEmail(trimmedId);
       let profile: AuthUser;
-      if (mode === 'register') {
+      if (mode === 'register' && accountType) {
+        setPendingRegistrationProfile(syntheticEmail, trimmedId, accountType);
         const cred = await createUserWithEmailAndPassword(
           auth,
           syntheticEmail,
           password
         );
         await updateProfile(cred.user, { displayName: trimmedId });
-        profile = await ensureUserProfile(cred.user, trimmedId);
+        profile = await ensureUserProfile(cred.user, trimmedId, accountType);
       } else {
         const cred = await signInWithEmailAndPassword(
           auth,
@@ -150,6 +165,7 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
         profile = await ensureUserProfile(cred.user, trimmedId);
       }
 
+      setAccountType(null);
       setUsername('');
       setPassword('');
       setPasswordConfirm('');
@@ -167,7 +183,9 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
       role="dialog"
       aria-modal="false"
       aria-label={mode === 'login' ? '로그인 팝업' : '회원가입 팝업'}
-      className="fixed top-20 right-4 sm:right-8 lg:absolute lg:top-0 lg:right-8 z-50 w-[calc(100vw-2rem)] sm:w-[360px] bg-white border border-slate-200 rounded-[12px] shadow-xl overflow-hidden"
+      className={`fixed top-20 right-4 sm:right-8 lg:absolute lg:top-0 lg:right-8 z-50 w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-[12px] shadow-xl overflow-hidden ${
+        mode === 'register' ? 'sm:w-[480px]' : 'sm:w-[360px]'
+      }`}
     >
       {/* Header */}
       <div className="px-5 py-4 bg-[#172033] text-white flex items-center justify-between gap-3">
@@ -224,6 +242,64 @@ export const AuthPopup: React.FC<AuthPopupProps> = ({
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+        {mode === 'register' && (
+          <div>
+            <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+              가입 유형 선택
+            </span>
+            <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="가입 유형 선택">
+              {(['operator', 'tenant'] as const).map((type) => {
+                const meta = USER_ACCOUNT_TYPE_META[type];
+                const isSelected = accountType === type;
+                const Icon = type === 'operator' ? Building2 : Cpu;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    disabled={isSubmitting}
+                    onClick={() => setAccountType(type)}
+                    className={`w-full h-full flex flex-col justify-between text-left p-3 rounded-[10px] border transition-all cursor-pointer disabled:opacity-60 ${
+                      isSelected
+                        ? 'border-[#2563EB] bg-blue-50/70 ring-1 ring-[#2563EB]'
+                        : 'border-slate-200 bg-slate-50/70 hover:bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="w-full">
+                      <div className="flex items-center justify-between gap-1.5 mb-2">
+                        <div
+                          className={`w-6 h-6 rounded-[6px] flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? 'bg-[#2563EB] text-white'
+                              : 'bg-slate-200/80 text-slate-600'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </div>
+                        <CheckCircle2
+                          className={`w-4 h-4 shrink-0 ${
+                            isSelected ? 'text-[#2563EB]' : 'text-slate-300'
+                          }`}
+                        />
+                      </div>
+                      <div className="text-xs font-bold text-[#172033] leading-snug">
+                        {meta.registerTitle}
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#2563EB] mt-0.5 leading-snug">
+                        {meta.startHeading}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1.5 leading-snug">
+                      {meta.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div>
           <label
             htmlFor="auth-username"

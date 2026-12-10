@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { AidcProjectSpecs, CustomAnalysisResult, UploadedDataCenterDoc } from '../../types';
 import {
+  Be1AnalysisRunState,
   Be1Estimate,
   Be1Preview,
   Be1Progress,
@@ -38,6 +39,10 @@ interface Props {
   docs: UploadedDataCenterDoc[];
   specs: AidcProjectSpecs;
   analysisTitle: string;
+  verifiedPreview?: Be1Preview | null;
+  onPreviewResolved?: (preview: Be1Preview) => void;
+  onPreviewError?: (message: string, details: string[]) => void;
+  onAnalysisStateChange?: (state: Be1AnalysisRunState) => void;
   onClose: () => void;
   onCompleted: (result: CustomAnalysisResult) => void;
 }
@@ -125,6 +130,10 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
   docs,
   specs,
   analysisTitle,
+  verifiedPreview = null,
+  onPreviewResolved,
+  onPreviewError,
+  onAnalysisStateChange,
   onClose,
   onCompleted,
 }) => {
@@ -139,23 +148,28 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
   const [result, setResult] = useState<CustomAnalysisResult | null>(null);
   const cancelRef = useRef<() => void>(() => undefined);
 
+  const applyPreview = (p: Be1Preview) => {
+    setPreview(p);
+    // 자동 적용 금지: 모든 추정값은 '제외'(false)로 시작
+    setSelections(Object.fromEntries(p.estimates.filter(isSelectable).map((e) => [e.estimate_id, false])));
+    setStep('review');
+  };
+
   const load = async (signal?: AbortSignal) => {
     setStep('extracting');
     setError(null);
     setConfirmed(false);
     try {
       const p = await requestPreview(docs, specs, analysisTitle, signal);
-      setPreview(p);
-      // 자동 적용 금지: 모든 추정값은 '제외'(false)로 시작
-      setSelections(Object.fromEntries(p.estimates.filter(isSelectable).map((e) => [e.estimate_id, false])));
-      setStep('review');
+      applyPreview(p);
+      onPreviewResolved?.(p);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       const body = err instanceof Be1RequestError ? err.body : null;
-      setError({
-        message: body?.error || (err instanceof Error ? err.message : '분석 서버와 연결할 수 없습니다.'),
-        details: body?.details || [],
-      });
+      const msg = body?.error || (err instanceof Error ? err.message : '분석 서버와 연결할 수 없습니다.');
+      const details = body?.details || [];
+      setError({ message: msg, details });
+      onPreviewError?.(msg, details);
       setStep('error');
     }
   };
@@ -163,11 +177,17 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    setPreview(null);
     setProgress([]);
     setMessages([]);
     setResult(null);
-    void load(controller.signal);
+    setError(null);
+    setConfirmed(false);
+    if (verifiedPreview) {
+      applyPreview(verifiedPreview);
+    } else {
+      setPreview(null);
+      void load(controller.signal);
+    }
     return () => {
       controller.abort();
       cancelRef.current();
@@ -185,24 +205,56 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
   const startAnalysis = async () => {
     if (!preview || !confirmed || blocking.length > 0) return;
     setStep('running');
+    setProgress([]);
+    setMessages([]);
     setError(null);
     try {
       const c = await confirmSelections(preview.intake_id, selections, analysisTitle || undefined);
+      onAnalysisStateChange?.({
+        state: 'running',
+        runId: c.analysis.id,
+        stage: c.analysis.state || 'queued',
+        message: '백엔드 분석 작업이 등록되었습니다.',
+      });
       const follower = followAnalysis(
         c.analysis.id,
-        (p) => setProgress((prev) => [...prev, p]),
-        (t) => setMessages((prev) => [...prev, t])
+        (p) => {
+          setProgress((prev) => [...prev, p]);
+          onAnalysisStateChange?.({
+            state: 'running',
+            runId: c.analysis.id,
+            stage: p.stage,
+            message: p.message,
+          });
+        },
+        (t) => setMessages((prev) => [...prev, t]),
+        () => {
+          setProgress([]);
+        }
       );
       cancelRef.current = follower.cancel;
       const saved = await follower.promise;
       const converted = toDashboardResult(saved);
       setResult(converted);
+      onAnalysisStateChange?.({
+        state: 'completed',
+        runId: c.analysis.id,
+        stage: 'completed',
+        message: '백엔드 분석이 완료되었습니다.',
+      });
       setStep('done');
     } catch (err) {
       const body = err instanceof Be1RequestError ? err.body : null;
+      const errMsg = body?.error || (err instanceof Error ? err.message : '분석 요청에 실패했습니다.');
       setError({
-        message: body?.error || (err instanceof Error ? err.message : '분석 요청에 실패했습니다.'),
+        message: errMsg,
         details: body?.details || [],
+      });
+      onAnalysisStateChange?.({
+        state: 'failed',
+        runId: null,
+        stage: 'failed',
+        message: errMsg,
       });
       setStep(body ? 'review' : 'error');
     }
@@ -233,9 +285,9 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {step === 'extracting' && (
-            <div className="flex items-center gap-3 text-sm text-slate-600">
-              <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
-              업로드한 파일에서 비용 항목을 추출하고 누락 항목을 확인하고 있습니다.
+            <div className="flex items-center justify-between gap-3 text-sm text-slate-600">
+              <span>업로드한 파일에서 비용 항목을 추출하고 누락 항목을 확인하고 있습니다.</span>
+              <Loader2 className="w-5 h-5 animate-spin text-emerald-600 shrink-0" />
             </div>
           )}
 
@@ -257,7 +309,20 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
             <>
               {/* 1. 데이터 확인 */}
               <section className="space-y-2">
-                <h3 className="text-xs font-bold text-[#172033]">1. 추출된 데이터 확인</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-[#172033]">1. 추출된 데이터 확인</h3>
+                  {blocking.length === 0 ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 shrink-0">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>완료</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 shrink-0">
+                      <AlertCircle className="w-4 h-4 text-amber-600" />
+                      <span>보완 필요</span>
+                    </span>
+                  )}
+                </div>
                 <div className="grid sm:grid-cols-2 gap-2">
                   {preview.files.map((f) => (
                     <div key={f.name} className="p-3 rounded-[10px] border border-slate-200 bg-slate-50 text-[11px] text-slate-600">
@@ -299,7 +364,17 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
 
               {/* 2. 누락값 선택 */}
               <section className="space-y-2">
-                <h3 className="text-xs font-bold text-[#172033]">2. 누락 항목 추정값 선택</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-[#172033]">2. 누락 항목 추정값 선택</h3>
+                  {confirmed && blocking.length === 0 ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 shrink-0">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>완료</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs font-medium text-slate-400 shrink-0">선택 대기</span>
+                  )}
+                </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   업로드한 파일에서 일부 비용 항목이 확인되지 않았습니다. 기준 모델을 사용해 계산한 추정값을 분석에 포함할지 선택해 주세요.
                 </p>
@@ -401,33 +476,76 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
             </>
           )}
 
-          {step === 'running' && (
+          {(step === 'running' || (step === 'done' && result?.be1Report)) && (
             <section className="space-y-1.5">
-              <h3 className="text-xs font-bold text-[#172033]">3. 분석 진행 단계</h3>
-              {progress.length === 0 && (
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <Loader2 className="w-4 h-4 animate-spin" /> 분석 작업을 등록했습니다. 대기 중입니다.
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-[#172033]">3. 분석 진행 단계</h3>
+                {step === 'done' && result?.be1Report ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 shrink-0">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>완료</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 shrink-0">
+                    <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                    <span>진행 중</span>
+                  </span>
+                )}
+              </div>
+              {step === 'running' && progress.length === 0 && (
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>분석 작업을 등록했습니다. 백엔드 응답을 기다리는 중입니다.</span>
+                  <Loader2 className="w-4 h-4 animate-spin text-emerald-600 shrink-0" />
                 </div>
               )}
-              {progress.map((p, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs text-slate-600">
-                  {i === progress.length - 1 ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB]" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  )}
-                  {p.message}
-                </div>
-              ))}
-              {messages.map((m, i) => (
-                <div key={`m${i}`} className="text-[11px] text-slate-500 pl-5">
-                  {m}
-                </div>
-              ))}
+              {progress.map((p, i) => {
+                const isLastRunning = step === 'running' && i === progress.length - 1 && p.status !== 'completed';
+                return (
+                  <div key={i} className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                    <span>{p.message}</span>
+                    {p.status === 'failed' ? (
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                    ) : isLastRunning ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-emerald-600 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    )}
+                  </div>
+                );
+              })}
+              {step === 'running' &&
+                messages.map((m, i) => (
+                  <div key={`m${i}`} className="text-[11px] text-slate-500 pl-3">
+                    {m}
+                  </div>
+                ))}
             </section>
           )}
 
-          {step === 'done' && result?.be1Report && <ReportBlocks blocks={result.be1Report.blocks} />}
+          {step === 'done' && result?.be1Report && (
+            <>
+              <div className="grid sm:grid-cols-3 gap-2">
+                {[
+                  { title: 'STEP 1. 데이터 확인', done: Boolean(preview && blocking.length === 0) },
+                  { title: 'STEP 2. 누락 항목 및 분석', done: Boolean(confirmed && blocking.length === 0) },
+                  { title: 'STEP 3. 리포트 생성', done: Boolean(result?.be1Report) },
+                ].map((s) => (
+                  <div
+                    key={s.title}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-[10px] border text-xs font-semibold ${
+                      s.done
+                        ? 'border-emerald-200 bg-emerald-50/40 text-[#172033]'
+                        : 'border-slate-200 bg-slate-50 text-slate-500'
+                    }`}
+                  >
+                    <span className="truncate">{s.title}</span>
+                    {s.done && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  </div>
+                ))}
+              </div>
+              <ReportBlocks blocks={result.be1Report.blocks} />
+            </>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 px-6 py-4 border-t border-slate-200">

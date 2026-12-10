@@ -37,7 +37,7 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'username', 'email', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'username', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'email', 'accountType', 'createdAt', 'updatedAt'])
         && data.uid is string
         && data.uid == userId
         && isValidId(data.uid)
@@ -46,8 +46,25 @@ service cloud.firestore {
         && data.username.size() <= 60
         && data.email is string
         && data.email.size() <= 120
+        && (!('accountType' in data) || (data.accountType is string && data.accountType.size() <= 20 && data.accountType in ['operator', 'tenant']))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidGpuSystemEntry(entry) {
+      return entry is map
+        && entry.keys().hasOnly([
+          'id',
+          'gpuSystemType',
+          'gpuConfig',
+          'gpuCoolingType',
+          'gpuCount'
+        ])
+        && isOptionalString(entry, 'id', 80)
+        && isOptionalString(entry, 'gpuSystemType', 120)
+        && isOptionalString(entry, 'gpuConfig', 120)
+        && isOptionalString(entry, 'gpuCoolingType', 120)
+        && isOptionalString(entry, 'gpuCount', 40);
     }
 
     function isValidAidcSpecs(specs) {
@@ -59,9 +76,12 @@ service cloud.firestore {
           'gpuSystemType',
           'gpuConfig',
           'gpuCoolingType',
+          'gpuCount',
+          'gpuSystems',
           'storageCapacity',
           'storagePerGpuRequirement',
-          'diaBandwidth'
+          'diaBandwidth',
+          'marginRate'
         ])
         && isOptionalString(specs, 'commencementDate', 100)
         && isOptionalString(specs, 'usageDuration', 100)
@@ -69,9 +89,22 @@ service cloud.firestore {
         && isOptionalString(specs, 'gpuSystemType', 120)
         && isOptionalString(specs, 'gpuConfig', 120)
         && isOptionalString(specs, 'gpuCoolingType', 120)
+        && isOptionalString(specs, 'gpuCount', 40)
+        && (
+          !('gpuSystems' in specs)
+          || (
+            specs.gpuSystems is list
+            && specs.gpuSystems.size() <= 20
+            && (
+              specs.gpuSystems.size() == 0
+              || isValidGpuSystemEntry(specs.gpuSystems[0])
+            )
+          )
+        )
         && isOptionalString(specs, 'storageCapacity', 120)
         && isOptionalString(specs, 'storagePerGpuRequirement', 120)
-        && isOptionalString(specs, 'diaBandwidth', 120);
+        && isOptionalString(specs, 'diaBandwidth', 120)
+        && isOptionalString(specs, 'marginRate', 40);
     }
 
     function isValidDocumentsList(docs) {
@@ -202,7 +235,8 @@ service cloud.firestore {
         && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt']);
+        && (!('accountType' in existing()) || incoming().accountType == existing().accountType)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'accountType', 'updatedAt']);
       allow delete: if false;
 
       // Per-User Analysis Histories (Master Gate on parent /users/{userId})

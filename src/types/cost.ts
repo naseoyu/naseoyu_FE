@@ -77,6 +77,15 @@ export interface UploadedDataCenterDoc {
 export type AnalysisTimeframe = 'all' | '1y' | '3y' | '5y';
 export type AnalysisFocusArea = 'all' | 'power' | 'depreciation' | 'opex_only' | 'maintenance';
 
+// Individual GPU System entry (operators can configure multiple GPU System entries)
+export interface AidcGpuSystemEntry {
+  id: string;
+  gpuSystemType: string;
+  gpuConfig?: string;
+  gpuCoolingType?: string;
+  gpuCount?: string;
+}
+
 // User-entered AIDC Infrastructure & Operation Specifications on Upload Page
 export interface AidcProjectSpecs {
   commencementDate: string; // 1. AIDC 사용 시점, GPU서버 가동 시점(Commencement date)
@@ -89,6 +98,8 @@ export interface AidcProjectSpecs {
   storagePerGpuRequirement?: string; // GPU System 1개당 Storage 필요량
   diaBandwidth: string;     // 5. 사용하고자 하는 인터넷전용회선(DIA) Bandwidth 를 입력하시오.
   gpuCount?: string;        // [BE1] GPU System 개수 (기준 Excel 모델 ●Input_Output!C55)
+  gpuSystems?: AidcGpuSystemEntry[]; // 구축·운영자용 복수 GPU System 입력 목록
+  marginRate?: string;      // 6. GPU·센터 이용자용 마진율(%)
 }
 
 // [BE1] 확정 데이터 Agent 분석 리포트 (BE2 /v1/analyses/{id} result.report)
@@ -211,9 +222,35 @@ export interface ForecastCostRow {
   subLabel?: string;
 }
 
+export type UserAccountType = 'operator' | 'tenant';
+
+export const USER_ACCOUNT_TYPE_META: Record<
+  UserAccountType,
+  {
+    shortLabel: string;
+    registerTitle: string;
+    startHeading: string;
+    description: string;
+  }
+> = {
+  operator: {
+    shortLabel: '구축·운영자',
+    registerTitle: '구축·운영자 가입',
+    startHeading: '운영사(구축·운영)로 시작하기',
+    description: '데이터센터 구축 및 25개 항목 기반 운영 원가 분석',
+  },
+  tenant: {
+    shortLabel: 'GPU·센터 이용자',
+    registerTitle: 'GPU·센터 이용자 가입',
+    startHeading: '이용자(임차·활용)로 시작하기',
+    description: '사용 기간·GPU·스토리지·회선 조건으로 예상 이용요금 계산',
+  },
+};
+
 export interface AuthUser {
   id: string;
   username: string;
+  accountType?: UserAccountType;
   email?: string;
   createdAt?: string;
 }

@@ -94,14 +94,24 @@ function base64ToBlob(b64: string): Blob {
 }
 
 export function specsPayload(specs: AidcProjectSpecs, datacenterName?: string) {
+  const gpuSystemsPayload =
+    specs.gpuSystems
+      ?.filter((g) => Boolean(g.gpuSystemType || g.gpuCount))
+      .map((g) => ({
+        gpuSystemType: g.gpuSystemType || undefined,
+        gpuCount: g.gpuCount || undefined,
+      })) ?? [];
+
   return {
     datacenterName: datacenterName || undefined,
     commencementDate: specs.commencementDate || undefined,
     usageDuration: specs.usageDuration || undefined,
     gpuSystemType: specs.gpuSystemType || undefined,
     gpuCount: specs.gpuCount || undefined,
+    gpuSystems: gpuSystemsPayload.length > 0 ? gpuSystemsPayload : undefined,
     storageCapacity: specs.storageCapacity || undefined,
     diaBandwidth: specs.diaBandwidth || undefined,
+    marginRate: specs.marginRate || undefined,
   };
 }
 
@@ -132,6 +142,37 @@ export async function requestPreview(
   return parse<Be1Preview>(res);
 }
 
+export function computeIntakeSignature(
+  docs: UploadedDataCenterDoc[],
+  specs: AidcProjectSpecs,
+  datacenterName?: string
+): string {
+  const docPart = docs
+    .map(
+      (d) =>
+        `${d.id}:${d.originalFileName || d.name}:${d.sizeBytes}:${d.base64Data ? d.base64Data.length : 0}`
+    )
+    .join('|');
+  const specPart = JSON.stringify(specsPayload(specs, datacenterName));
+  return `${docPart}::${specPart}`;
+}
+
+export interface Be1IntakeCheckState {
+  status: 'idle' | 'checking' | 'verified' | 'blocked' | 'error';
+  signature: string | null;
+  preview: Be1Preview | null;
+  errorMessage: string | null;
+  errorDetails: string[];
+  checkedAt: string | null;
+}
+
+export interface Be1AnalysisRunState {
+  state: 'idle' | 'running' | 'completed' | 'failed';
+  runId: string | null;
+  stage: string | null;
+  message: string | null;
+}
+
 export interface Be1ConfirmResult {
   intake_id: string;
   analysis: { id: string; state: string; events_url: string };
@@ -154,13 +195,15 @@ export async function confirmSelections(
 export interface Be1Progress {
   stage: string;
   message: string;
+  status?: string;
 }
 
-/** SSE 구독. completed/failed 에서 스트림을 닫고 저장된 결과를 반환한다. */
+/** SSE 구독. completed/failed 에서 스트림을 닫고 백엔드 저장 상태가 completed 인 경우에만 결과를 반환한다. */
 export function followAnalysis(
   runId: string,
   onProgress: (p: Be1Progress) => void,
-  onMessage: (text: string) => void
+  onMessage: (text: string) => void,
+  onReset?: () => void
 ): { promise: Promise<any>; cancel: () => void } {
   let source: EventSource | null = null;
   const promise = new Promise<any>((resolve, reject) => {
@@ -168,17 +211,25 @@ export function followAnalysis(
     const seen = new Set<string>();
     source.addEventListener('progress', (e) => {
       const ev = e as MessageEvent;
-      if (seen.has(ev.lastEventId)) return;
-      seen.add(ev.lastEventId);
+      if (ev.lastEventId && seen.has(ev.lastEventId)) return;
+      if (ev.lastEventId) seen.add(ev.lastEventId);
       const d = JSON.parse(ev.data);
-      onProgress({ stage: d.stage, message: d.message });
+      onProgress({ stage: d.stage, message: d.message, status: d.status });
     });
     source.addEventListener('agent_message', (e) => onMessage(JSON.parse((e as MessageEvent).data).text));
-    source.addEventListener('reset', () => onMessage('분석을 다시 시도합니다. 이전 진행 기록은 초기화됩니다.'));
+    source.addEventListener('reset', () => {
+      seen.clear();
+      onReset?.();
+      onMessage('분석을 다시 시도합니다. 이전 진행 기록은 초기화됩니다.');
+    });
     source.addEventListener('completed', async () => {
       source?.close();
       try {
         const saved = await parse<any>(await fetch(`/v1/analyses/${runId}`));
+        if (saved?.state && saved.state !== 'completed') {
+          reject(new Error(saved.error || `백엔드 분석이 완료 상태가 아닙니다 (${saved.state}).`));
+          return;
+        }
         resolve(saved);
       } catch (err) {
         reject(err);

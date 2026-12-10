@@ -19,6 +19,7 @@ import type {
   AuthUser,
   CustomAnalysisResult,
   UploadedDataCenterDoc,
+  UserAccountType,
 } from '../types';
 
 // Validation constants synchronized verbatim with firebase-blueprint.json & firestore.rules
@@ -46,24 +47,35 @@ function sanitizeDocId(rawId: string): string {
     : `hist_${Date.now()}`;
 }
 
-function sanitizeAidcSpecs(specs: AidcProjectSpecs): Record<string, string> {
-  const out: Record<string, string> = {};
-  const entries: Array<[keyof AidcProjectSpecs, number]> = [
+function sanitizeAidcSpecs(specs: AidcProjectSpecs): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const entries: Array<[Exclude<keyof AidcProjectSpecs, 'gpuSystems'>, number]> = [
     ['commencementDate', 100],
     ['usageDuration', 100],
     ['usageEndDate', 100],
     ['gpuSystemType', 120],
     ['gpuConfig', 120],
     ['gpuCoolingType', 120],
+    ['gpuCount', 40],
     ['storageCapacity', 120],
     ['storagePerGpuRequirement', 120],
     ['diaBandwidth', 120],
+    ['marginRate', 40],
   ];
   for (const [key, maxLen] of entries) {
     const v = specs[key];
     if (typeof v === 'string') {
       out[key] = v.slice(0, maxLen);
     }
+  }
+  if (Array.isArray(specs.gpuSystems)) {
+    out.gpuSystems = specs.gpuSystems.slice(0, 20).map((item, idx) => ({
+      id: truncateStr(item.id || `gpu-sys-${idx + 1}`, 80) || `gpu-sys-${idx + 1}`,
+      gpuSystemType: truncateStr(item.gpuSystemType || '', 120),
+      gpuConfig: truncateStr(item.gpuConfig || '', 120),
+      gpuCoolingType: truncateStr(item.gpuCoolingType || '', 120),
+      gpuCount: truncateStr(item.gpuCount || '', 40),
+    }));
   }
   return out;
 }
@@ -182,16 +194,42 @@ export async function usernameToAuthEmail(username: string): Promise<string> {
   return `u_${(hash >>> 0).toString(16)}_${hexFallback}@aidc.local`;
 }
 
+const pendingRegistrationProfiles = new Map<
+  string,
+  { username: string; accountType: UserAccountType }
+>();
+
+export function setPendingRegistrationProfile(
+  syntheticEmail: string,
+  username: string,
+  accountType: UserAccountType
+): void {
+  pendingRegistrationProfiles.set(syntheticEmail.toLowerCase(), {
+    username,
+    accountType,
+  });
+}
+
+function normalizeAccountType(raw: unknown): UserAccountType | undefined {
+  return raw === 'operator' || raw === 'tenant' ? raw : undefined;
+}
+
 export async function ensureUserProfile(
   firebaseUser: User,
-  preferredUsername?: string
+  preferredUsername?: string,
+  preferredAccountType?: UserAccountType
 ): Promise<AuthUser> {
   const uid = firebaseUser.uid;
   const userPath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
 
+  const emailKey = (firebaseUser.email || '').toLowerCase();
+  const pending = emailKey ? pendingRegistrationProfiles.get(emailKey) : undefined;
+  const resolvedPreferredName = preferredUsername?.trim() || pending?.username?.trim();
+  const resolvedAccountType = preferredAccountType ?? pending?.accountType;
+
   const fallbackName =
-    preferredUsername?.trim() ||
+    resolvedPreferredName ||
     firebaseUser.displayName?.trim() ||
     firebaseUser.email?.split('@')[0]?.trim() ||
     '사용자';
@@ -209,33 +247,47 @@ export async function ensureUserProfile(
     const data = existingSnap.data();
     const currentName =
       typeof data.username === 'string' ? data.username.trim() : '';
-    if (
-      preferredUsername?.trim() &&
-      (!currentName || currentName.startsWith('u_')) &&
-      currentName !== safeUsername
-    ) {
+    const existingAccountType = normalizeAccountType(data.accountType);
+
+    const needsNameUpdate = Boolean(
+      resolvedPreferredName &&
+        (!currentName || currentName.startsWith('u_')) &&
+        currentName !== safeUsername
+    );
+    const needsAccountTypeBackfill = Boolean(
+      !existingAccountType && resolvedAccountType
+    );
+
+    const finalUsername = needsNameUpdate
+      ? safeUsername
+      : currentName || safeUsername;
+    const finalAccountType = existingAccountType ?? resolvedAccountType;
+
+    if (needsNameUpdate || needsAccountTypeBackfill) {
+      const patch: Record<string, unknown> = {
+        updatedAt: serverTimestamp(),
+      };
+      if (needsNameUpdate) {
+        patch.username = safeUsername;
+      }
+      if (needsAccountTypeBackfill && resolvedAccountType) {
+        patch.accountType = resolvedAccountType;
+      }
       try {
-        await updateDoc(userRef, {
-          username: safeUsername,
-          updatedAt: serverTimestamp(),
-        });
+        await updateDoc(userRef, patch);
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, userPath);
       }
-      return {
-        id: uid,
-        username: safeUsername,
-        email: typeof data.email === 'string' ? data.email : safeEmail,
-        createdAt:
-          typeof data.createdAt?.toDate === 'function'
-            ? data.createdAt.toDate().toISOString()
-            : undefined,
-      };
+    }
+
+    if (pending && finalAccountType) {
+      pendingRegistrationProfiles.delete(emailKey);
     }
 
     return {
       id: uid,
-      username: currentName || safeUsername,
+      username: finalUsername,
+      accountType: finalAccountType,
       email: typeof data.email === 'string' ? data.email : safeEmail,
       createdAt:
         typeof data.createdAt?.toDate === 'function'
@@ -244,24 +296,50 @@ export async function ensureUserProfile(
     };
   }
 
+  const newProfileDoc: Record<string, unknown> = {
+    uid,
+    username: safeUsername,
+    email: safeEmail,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (resolvedAccountType) {
+    newProfileDoc.accountType = resolvedAccountType;
+  }
+
   try {
-    await setDoc(userRef, {
-      uid,
-      username: safeUsername,
-      email: safeEmail,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(userRef, newProfileDoc);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, userPath);
+  }
+
+  if (pending && resolvedAccountType) {
+    pendingRegistrationProfiles.delete(emailKey);
   }
 
   return {
     id: uid,
     username: safeUsername,
+    accountType: resolvedAccountType,
     email: safeEmail,
     createdAt: new Date().toISOString(),
   };
+}
+
+export async function setUserAccountTypeOnce(
+  uid: string,
+  accountType: UserAccountType
+): Promise<void> {
+  const userPath = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+  try {
+    await updateDoc(userRef, {
+      accountType,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, userPath);
+  }
 }
 
 export function subscribeUserHistories(

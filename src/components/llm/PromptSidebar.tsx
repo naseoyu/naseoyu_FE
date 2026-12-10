@@ -160,8 +160,10 @@ export const PromptSidebar: React.FC<PromptSidebarProps> = ({
       (aidcSpecs.commencementDate ||
         aidcSpecs.usageDuration ||
         aidcSpecs.gpuSystemType ||
+        aidcSpecs.gpuSystems?.some((g) => g.gpuSystemType || g.gpuCount) ||
         aidcSpecs.storageCapacity ||
-        aidcSpecs.diaBandwidth)
+        aidcSpecs.diaBandwidth ||
+        aidcSpecs.marginRate)
   );
 
   useEffect(() => {
@@ -356,9 +358,41 @@ export const PromptSidebar: React.FC<PromptSidebarProps> = ({
             <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-slate-500">
               {aidcSpecs.commencementDate && <span>가동: {aidcSpecs.commencementDate}</span>}
               {aidcSpecs.usageDuration && <span>기간: {aidcSpecs.usageDuration}</span>}
-              {aidcSpecs.gpuSystemType && <span>GPU: {aidcSpecs.gpuSystemType}</span>}
+              {(() => {
+                const activeGpus =
+                  aidcSpecs.gpuSystems?.filter((g) => g.gpuSystemType || g.gpuCount) ?? [];
+                if (activeGpus.length > 0) {
+                  return (
+                    <span>
+                      GPU:{' '}
+                      {activeGpus
+                        .map((g) =>
+                          `${g.gpuSystemType || '미선택'}${g.gpuCount ? `(${g.gpuCount}개)` : ''}`
+                        )
+                        .join(', ')}
+                    </span>
+                  );
+                }
+                if (aidcSpecs.gpuSystemType) {
+                  return (
+                    <span>
+                      GPU: {aidcSpecs.gpuSystemType}
+                      {aidcSpecs.gpuCount ? `(${aidcSpecs.gpuCount}개)` : ''}
+                    </span>
+                  );
+                }
+                return null;
+              })()}
               {aidcSpecs.storageCapacity && <span>Storage: {aidcSpecs.storageCapacity}</span>}
               {aidcSpecs.diaBandwidth && <span>DIA: {aidcSpecs.diaBandwidth}</span>}
+              {aidcSpecs.marginRate && (
+                <span>
+                  목표 마진율:{' '}
+                  {aidcSpecs.marginRate.endsWith('%')
+                    ? aidcSpecs.marginRate
+                    : `${aidcSpecs.marginRate}%`}
+                </span>
+              )}
             </div>
           </div>
         )}
