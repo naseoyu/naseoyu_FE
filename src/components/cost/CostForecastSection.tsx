@@ -149,10 +149,11 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
 
   const totalMonths = getTotalMonths(periods);
   const chartYAxisUnit = includeGpuDepreciation
-    ? 20_000_000_000
+    ? 10_000_000_000
     : 1_000_000_000;
+  const chartMinYAxisSteps = includeGpuDepreciation ? 3 : 3;
   const chartAxisUnitLabel = includeGpuDepreciation
-    ? '세로축 눈금 간격 200억 · 감가상각비_GPU_System 포함'
+    ? '세로축 눈금 0 · 100억 · 200억 · 300억 · 감가상각비_GPU_System 포함'
     : '세로축 눈금 간격 10억 · 감가상각비_GPU_System 제외';
 
   const handleCellChange = (
@@ -242,7 +243,7 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
               25가지 세부 비용 항목을 입력하면 <strong>12개 통합 항목</strong>으로 자동 합산되며,{' '}
-              <strong>원/억 단위</strong> 및 <strong>감가상각비_GPU_System 포함/제외</strong> 버튼으로 표와 그래프(눈금 간격 포함 200억 / 제외 10억)를 전환해 확인할 수 있습니다.
+              <strong>원/억 단위</strong> 및 <strong>감가상각비_GPU_System 포함/제외</strong> 버튼으로 표와 그래프(포함 0~300억 · 100억 단위 / 제외 10억 단위)를 전환해 확인할 수 있습니다.
             </p>
           </div>
 
@@ -520,6 +521,7 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 rows={displayRows25}
                 totalsRow={displayTotals25}
                 yAxisUnit={chartYAxisUnit}
+                minYAxisSteps={chartMinYAxisSteps}
                 axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
@@ -544,6 +546,7 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 rows={displayRows25}
                 totalsRow={displayTotals25}
                 yAxisUnit={chartYAxisUnit}
+                minYAxisSteps={chartMinYAxisSteps}
                 axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
@@ -584,6 +587,7 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 rows={displayRows12}
                 totalsRow={displayTotals12}
                 yAxisUnit={chartYAxisUnit}
+                minYAxisSteps={chartMinYAxisSteps}
                 axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
@@ -608,6 +612,7 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 rows={displayRows12}
                 totalsRow={displayTotals12}
                 yAxisUnit={chartYAxisUnit}
+                minYAxisSteps={chartMinYAxisSteps}
                 axisUnitLabel={chartAxisUnitLabel}
               />
             </div>

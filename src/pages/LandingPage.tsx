@@ -17,6 +17,7 @@ import {
   USER_ACCOUNT_TYPE_META,
 } from '../types';
 import { CostCategoryTaxonomy } from '../components/cost/CostCategoryTaxonomy';
+import { GpuSystemOverviewSection } from '../components/cost/GpuSystemOverviewSection';
 import { AuthPopup } from '../components/auth/AuthPopup';
 
 interface LandingPageProps {
@@ -218,8 +219,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
+      {/* GPU System Hardware Specifications Section */}
+      <section className="py-20 bg-white border-b border-slate-200">
+        <div className="max-w-[1440px] mx-auto px-8">
+          <div className="max-w-3xl mb-10">
+            <div className="text-xs font-bold text-[#2563EB] uppercase tracking-wider mb-2">
+              Supported GPU System Architecture
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#172033] tracking-tight">
+              지원 GPU 시스템 14종 표준 하드웨어 사양
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              NVIDIA DGX 및 OEM HGX 14종 시스템의 연산 구성, VRAM, NVLink 대역폭, 네트워크, 스토리지 구조, 물리 규격 및 TDP 사양을 비교 확인할 수 있습니다.
+            </p>
+          </div>
+
+          <GpuSystemOverviewSection />
+        </div>
+      </section>
+
       {/* Ready-to-Test Sample Documents Strip */}
-      <section className="py-16 bg-white border-b border-slate-200">
+      <section className="py-16 bg-slate-50 border-b border-slate-200">
         <div className="max-w-[1440px] mx-auto px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
             <div>

@@ -16,6 +16,8 @@ import {
   Loader2,
   RefreshCw,
   NotebookPen,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   UploadedDataCenterDoc,
@@ -28,6 +30,10 @@ import {
   UserAccountType,
 } from '../types';
 import { SAMPLE_DATA_CENTER_PRESETS } from '../data/costTaxonomyData';
+import {
+  GPU_SYSTEM_CATALOG,
+  GPU_SYSTEM_CATALOG_BY_ID,
+} from '../data/gpuSystemSpecsData';
 import type { Be1AnalysisRunState, Be1IntakeCheckState } from '../services/be1Api';
 
 interface UploadPageProps {
@@ -218,6 +224,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   const [isReadingLocalFiles, setIsReadingLocalFiles] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingDocTitle, setPendingDocTitle] = useState<string>('');
+  const [showGpuCostSummary, setShowGpuCostSummary] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const generateAutoDocTitle = (fileName: string, indexOffset = 0): string => {
@@ -1422,90 +1429,126 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                           </div>
                         )}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-stretch">
-                          <div className="lg:col-span-4 flex flex-col">
-                            <label
-                              htmlFor={selectId}
-                              className="block text-[11px] font-semibold text-[#172033] mb-1.5"
-                            >
-                              GPU System
-                            </label>
-                            <select
-                              id={selectId}
-                              value={
-                                (GPU_SYSTEM_OPTIONS as readonly string[]).includes(
-                                  entry.gpuSystemType
-                                )
-                                  ? entry.gpuSystemType
-                                  : ''
-                              }
-                              onChange={(e) =>
-                                handleUpdateGpuSystemType(entry.id, e.target.value)
-                              }
-                              className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
-                            >
-                              <option value="">GPU System 종류 선택</option>
-                              {GPU_SYSTEM_OPTIONS.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  {opt}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+                            <div className="sm:col-span-8 flex flex-col">
+                              <label
+                                htmlFor={selectId}
+                                className="block text-[11px] font-semibold text-[#172033] mb-1.5"
+                              >
+                                GPU System
+                              </label>
+                              <select
+                                id={selectId}
+                                value={
+                                  (GPU_SYSTEM_OPTIONS as readonly string[]).includes(
+                                    entry.gpuSystemType
+                                  )
+                                    ? entry.gpuSystemType
+                                    : ''
+                                }
+                                onChange={(e) =>
+                                  handleUpdateGpuSystemType(entry.id, e.target.value)
+                                }
+                                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
+                              >
+                                <option value="">GPU System 종류 선택</option>
+                                {GPU_SYSTEM_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
 
-                          <div className="lg:col-span-3 flex flex-col">
-                            <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
-                              GPU 구성
-                            </span>
-                            <div
-                              aria-live="polite"
-                              className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
-                                selectedSpec
-                                  ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
-                                  : 'bg-white border-slate-200 text-slate-400'
-                              }`}
-                            >
-                              {selectedSpec?.gpuConfig ?? '선택 시 자동 표시'}
+                            <div className="sm:col-span-4 flex flex-col">
+                              <label
+                                htmlFor={countId}
+                                className="block text-[11px] font-semibold text-[#172033] mb-1.5"
+                              >
+                                GPU System 개수
+                              </label>
+                              <input
+                                id={countId}
+                                type="number"
+                                min={1}
+                                step={1}
+                                inputMode="numeric"
+                                value={entry.gpuCount ?? ''}
+                                onChange={(e) =>
+                                  handleUpdateGpuSystemCount(entry.id, e.target.value)
+                                }
+                                placeholder="예: 100"
+                                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] tabular-nums"
+                              />
                             </div>
                           </div>
 
-                          <div className="lg:col-span-3 flex flex-col">
-                            <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
-                              데이터센터 권장 냉각 방식
-                            </span>
-                            <div
-                              aria-live="polite"
-                              className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
-                                selectedSpec
-                                  ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
-                                  : 'bg-white border-slate-200 text-slate-400'
-                              }`}
-                            >
-                              {selectedSpec?.coolingType ?? '선택 시 자동 표시'}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
+                            <div className="flex flex-col">
+                              <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
+                                GPU 구성
+                              </span>
+                              <div
+                                aria-live="polite"
+                                className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
+                                  selectedSpec
+                                    ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                                    : 'bg-white border-slate-200 text-slate-400'
+                                }`}
+                              >
+                                {selectedSpec?.gpuConfig ?? '선택 시 자동 표시'}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col">
+                              <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
+                                데이터센터 권장 냉각 방식
+                              </span>
+                              <div
+                                aria-live="polite"
+                                className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
+                                  selectedSpec
+                                    ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                                    : 'bg-white border-slate-200 text-slate-400'
+                                }`}
+                              >
+                                {selectedSpec?.coolingType ?? '선택 시 자동 표시'}
+                              </div>
                             </div>
                           </div>
 
-                          <div className="lg:col-span-2 flex flex-col">
-                            <label
-                              htmlFor={countId}
-                              className="block text-[11px] font-semibold text-[#172033] mb-1.5"
-                            >
-                              GPU System 개수
-                            </label>
-                            <input
-                              id={countId}
-                              type="number"
-                              min={1}
-                              step={1}
-                              inputMode="numeric"
-                              value={entry.gpuCount ?? ''}
-                              onChange={(e) =>
-                                handleUpdateGpuSystemCount(entry.id, e.target.value)
-                              }
-                              placeholder="예: 100"
-                              className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] tabular-nums"
-                            />
-                          </div>
+                          {(() => {
+                            const catalogItem =
+                              GPU_SYSTEM_CATALOG_BY_ID[entry.gpuSystemType];
+                            if (!catalogItem) return null;
+                            return (
+                              <div className="px-3 py-2 rounded-[8px] bg-white border border-slate-200/90 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                                <span className="font-semibold text-[#172033]">
+                                  선택 사양 기준:
+                                </span>
+                                <span>
+                                  세대 <strong className="text-[#172033]">{catalogItem.generation}</strong>
+                                </span>
+                                <span className="text-slate-300" aria-hidden="true">|</span>
+                                <span>
+                                  시스템 단위 <strong className="text-[#172033]">{catalogItem.systemUnit}</strong>
+                                </span>
+                                <span className="text-slate-300" aria-hidden="true">|</span>
+                                <span>
+                                  VRAM <strong className="text-[#172033]">{catalogItem.vramSpec}</strong>
+                                </span>
+                                <span className="text-slate-300" aria-hidden="true">|</span>
+                                <span>
+                                  시스템/랙 IT 전력 <strong className="text-[#172033]">{catalogItem.itPowerKw}</strong>
+                                </span>
+                                <span className="text-slate-300" aria-hidden="true">|</span>
+                                <span>
+                                  구매가(단위당) <strong className="font-mono text-[#2563EB]">{catalogItem.systemPriceUsd}</strong>
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
@@ -1520,6 +1563,24 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                     <Plus className="w-4 h-4" />
                     <span>GPU System 항목 추가</span>
                   </button>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      ※ GPU System 선택 시 Generation, 시스템 단위, GPU 개수와 구성 단위, VRAM 용량, 시스템/랙 IT 전력(kW), 권장 냉각방식 및 기준 구매가(USD)가 비용 산정에 함께 반영됩니다.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowGpuCostSummary((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB] hover:underline cursor-pointer shrink-0"
+                    >
+                      <span>{showGpuCostSummary ? '기준 요약표 닫기' : '14종 산정 기준 요약 보기'}</span>
+                      {showGpuCostSummary ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -1531,9 +1592,9 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                   3. 사용하고자 하는 GPU System 종류를 선택하시오.
                 </label>
 
-                <div className="p-3.5 rounded-[12px] border border-slate-200 bg-slate-50/50">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-stretch">
-                    <div className="lg:col-span-4 flex flex-col">
+                <div className="p-3.5 rounded-[12px] border border-slate-200 bg-slate-50/50 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+                    <div className="sm:col-span-8 flex flex-col">
                       <label
                         htmlFor="aidc-gpu-system"
                         className="block text-[11px] font-semibold text-[#172033] mb-1.5"
@@ -1570,42 +1631,8 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                       </select>
                     </div>
 
-                    <div className="lg:col-span-3 flex flex-col">
-                      <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
-                        GPU 구성
-                      </span>
-                      <div
-                        aria-live="polite"
-                        className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
-                          GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]
-                            ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
-                            : 'bg-white border-slate-200 text-slate-400'
-                        }`}
-                      >
-                        {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.gpuConfig ??
-                          '선택 시 자동 표시'}
-                      </div>
-                    </div>
-
-                    <div className="lg:col-span-3 flex flex-col">
-                      <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
-                        데이터센터 권장 냉각 방식
-                      </span>
-                      <div
-                        aria-live="polite"
-                        className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
-                          GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]
-                            ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
-                            : 'bg-white border-slate-200 text-slate-400'
-                        }`}
-                      >
-                        {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.coolingType ??
-                          '선택 시 자동 표시'}
-                      </div>
-                    </div>
-
                     {/* [BE1 연동] 기준 Excel 모델(●Input_Output!C55) 입력: 누락 비용 추정에 필요 */}
-                    <div className="lg:col-span-2 flex flex-col">
+                    <div className="sm:col-span-4 flex flex-col">
                       <label
                         htmlFor="aidc-gpu-count"
                         className="block text-[11px] font-semibold text-[#172033] mb-1.5"
@@ -1630,6 +1657,149 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                       />
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
+                    <div className="flex flex-col">
+                      <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
+                        GPU 구성
+                      </span>
+                      <div
+                        aria-live="polite"
+                        className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
+                          GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]
+                            ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                            : 'bg-white border-slate-200 text-slate-400'
+                        }`}
+                      >
+                        {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.gpuConfig ??
+                          '선택 시 자동 표시'}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col">
+                      <span className="block text-[11px] font-semibold text-[#172033] mb-1.5">
+                        데이터센터 권장 냉각 방식
+                      </span>
+                      <div
+                        aria-live="polite"
+                        className={`w-full flex-1 min-h-[40px] px-3 py-2 text-xs rounded-[10px] border transition-colors flex items-center leading-snug ${
+                          GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]
+                            ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                            : 'bg-white border-slate-200 text-slate-400'
+                        }`}
+                      >
+                        {GPU_SYSTEM_SPECS[aidcSpecs.gpuSystemType]?.coolingType ??
+                          '선택 시 자동 표시'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const catalogItem =
+                      GPU_SYSTEM_CATALOG_BY_ID[aidcSpecs.gpuSystemType];
+                    if (!catalogItem) return null;
+                    return (
+                      <div className="px-3 py-2 rounded-[8px] bg-white border border-slate-200/90 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                        <span className="font-semibold text-[#172033]">
+                          선택 사양 기준:
+                        </span>
+                        <span>
+                          세대 <strong className="text-[#172033]">{catalogItem.generation}</strong>
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>
+                          시스템 단위 <strong className="text-[#172033]">{catalogItem.systemUnit}</strong>
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>
+                          VRAM <strong className="text-[#172033]">{catalogItem.vramSpec}</strong>
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>
+                          시스템/랙 IT 전력 <strong className="text-[#172033]">{catalogItem.itPowerKw}</strong>
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>
+                          구매가(단위당) <strong className="font-mono text-[#2563EB]">{catalogItem.systemPriceUsd}</strong>
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    ※ GPU System 선택 시 Generation, 시스템 단위, GPU 개수와 구성 단위, VRAM 용량, 시스템/랙 IT 전력(kW), 권장 냉각방식 및 기준 구매가(USD)가 비용 산정에 함께 반영됩니다.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowGpuCostSummary((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB] hover:underline cursor-pointer shrink-0"
+                  >
+                    <span>{showGpuCostSummary ? '기준 요약표 닫기' : '14종 산정 기준 요약 보기'}</span>
+                    {showGpuCostSummary ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {showGpuCostSummary && (
+              <div className="rounded-[12px] border border-slate-200 bg-slate-50/70 overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#172033]">
+                    GPU System · 스토리지 산정 기준 요약 (14종)
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    단위당 IT 전력 · 권장 냉각방식 · 구매가(USD)
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-[11px] tabular-nums">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-100/70 text-[#172033]">
+                        <th className="py-2 px-3 font-bold whitespace-nowrap">GPU System (Generation)</th>
+                        <th className="py-2 px-2.5 font-bold whitespace-nowrap">시스템단위</th>
+                        <th className="py-2 px-2.5 font-bold whitespace-nowrap">GPU 개수와 구성 단위</th>
+                        <th className="py-2 px-2.5 font-bold whitespace-nowrap">GPU당 VRAM 및 총 VRAM</th>
+                        <th className="py-2 px-2.5 font-bold whitespace-nowrap">시스템/랙 IT 전력</th>
+                        <th className="py-2 px-2.5 font-bold whitespace-nowrap">권장 냉각방식</th>
+                        <th className="py-2 px-2.5 font-bold whitespace-nowrap text-right">GPU System 구매가</th>
+                        <th className="py-2 px-2.5 font-bold whitespace-nowrap text-right">최소형 PoC 스토리지</th>
+                        <th className="py-2 px-2.5 font-bold whitespace-nowrap text-right">표준형 권장 스토리지</th>
+                        <th className="py-2 px-3 font-bold whitespace-nowrap text-right">대규모 학습형 스토리지</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/70 bg-white">
+                      {GPU_SYSTEM_CATALOG.map((item) => (
+                        <tr key={item.id} className="hover:bg-blue-50/40">
+                          <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
+                            {item.lineup} {item.generation}
+                          </td>
+                          <td className="py-2 px-2.5 whitespace-nowrap text-slate-700">{item.systemUnit}</td>
+                          <td className="py-2 px-2.5 text-slate-700 min-w-[150px]">{item.gpuConfigUnit}</td>
+                          <td className="py-2 px-2.5 whitespace-nowrap text-slate-700">{item.vramSpec}</td>
+                          <td className="py-2 px-2.5 whitespace-nowrap font-mono text-[#172033]">{item.itPowerKw}</td>
+                          <td className="py-2 px-2.5 whitespace-nowrap text-slate-700">{item.coolingType}</td>
+                          <td className="py-2 px-2.5 whitespace-nowrap text-right font-mono font-semibold text-[#172033]">
+                            {item.systemPriceUsd}
+                          </td>
+                          <td className="py-2 px-2.5 whitespace-nowrap text-right font-mono text-slate-600">
+                            {item.storagePricesUsd.poc}
+                          </td>
+                          <td className="py-2 px-2.5 whitespace-nowrap text-right font-mono text-slate-600">
+                            {item.storagePricesUsd.standard}
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap text-right font-mono text-slate-600">
+                            {item.storagePricesUsd.large}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             )}
@@ -1683,6 +1853,81 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                     'Storage 구축 용량을 선택하면 GPU System 1개당 필요량이 표시됩니다.'}
                 </div>
               </div>
+
+              {(() => {
+                const tierKey: 'poc' | 'standard' | 'large' | null =
+                  aidcSpecs.storageCapacity === '최소형 PoC/추론중심 스토리지 필요량'
+                    ? 'poc'
+                    : aidcSpecs.storageCapacity === '표준형 권장 스토리지 필요량'
+                      ? 'standard'
+                      : aidcSpecs.storageCapacity === '대규모 학습형 스토리지 필요량'
+                        ? 'large'
+                        : null;
+
+                const selectedIds = isOperator
+                  ? Array.from(
+                      new Set(
+                        gpuSystemEntries
+                          .map((g) => g.gpuSystemType)
+                          .filter((t) => Boolean(GPU_SYSTEM_CATALOG_BY_ID[t]))
+                      )
+                    )
+                  : GPU_SYSTEM_CATALOG_BY_ID[aidcSpecs.gpuSystemType]
+                    ? [aidcSpecs.gpuSystemType]
+                    : [];
+
+                if (tierKey && selectedIds.length > 0) {
+                  return (
+                    <div className="mt-2.5 px-3.5 py-2.5 rounded-[10px] bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                      <span className="font-semibold text-[#172033]">
+                        선택 기준 스토리지 구매가 (1단위당):
+                      </span>
+                      {selectedIds.map((id) => {
+                        const item = GPU_SYSTEM_CATALOG_BY_ID[id];
+                        if (!item) return null;
+                        return (
+                          <span key={id}>
+                            {selectedIds.length > 1 ? `${item.lineup} ${item.generation}: ` : ''}
+                            <strong className="font-mono text-[#2563EB]">
+                              {item.storagePricesUsd[tierKey]}
+                            </strong>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  );
+                }
+
+                if (!tierKey && selectedIds.length > 0) {
+                  const primaryItem = GPU_SYSTEM_CATALOG_BY_ID[selectedIds[0]];
+                  if (primaryItem) {
+                    return (
+                      <div className="mt-2.5 px-3.5 py-2.5 rounded-[10px] bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                        <span className="font-semibold text-[#172033]">
+                          {primaryItem.lineup} {primaryItem.generation} 기준 스토리지 구매가 (1단위당):
+                        </span>
+                        <span>
+                          최소형 PoC <strong className="font-mono text-[#172033]">{primaryItem.storagePricesUsd.poc}</strong>
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>
+                          표준형 권장 <strong className="font-mono text-[#172033]">{primaryItem.storagePricesUsd.standard}</strong>
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>
+                          대규모 학습형 <strong className="font-mono text-[#172033]">{primaryItem.storagePricesUsd.large}</strong>
+                        </span>
+                      </div>
+                    );
+                  }
+                }
+
+                return (
+                  <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
+                    ※ 스토리지 구축 단계(최소형 PoC/추론중심 · 표준형 권장 · 대규모 학습형)별 필요량 및 선택한 GPU System 기준 단위당 스토리지 구매가(USD)가 함께 반영됩니다.
+                  </p>
+                );
+              })()}
             </div>
 
             {/* 5. 사용하고자 하는 인터넷전용회선(DIA) Bandwidth 를 입력하시오. */}
