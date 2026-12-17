@@ -18,6 +18,8 @@ interface ForecastBarChartCardProps {
   periods: ForecastPeriodMeta[];
   rows: ForecastCostRow[];
   totalsRow: ForecastCostRow;
+  yAxisUnit?: number;
+  axisUnitLabel?: string;
 }
 
 export const ForecastBarChartCard: React.FC<ForecastBarChartCardProps> = ({
@@ -27,6 +29,8 @@ export const ForecastBarChartCard: React.FC<ForecastBarChartCardProps> = ({
   periods,
   rows,
   totalsRow,
+  yAxisUnit = 20_000_000_000,
+  axisUnitLabel,
 }) => {
   const [hoveredPeriodKey, setHoveredPeriodKey] = useState<ForecastPeriodKey | null>(
     null
@@ -41,7 +45,11 @@ export const ForecastBarChartCard: React.FC<ForecastBarChartCardProps> = ({
     if (val === 0) return '0';
     if (unitMode === 'eok') {
       const eok = val / 100_000_000;
-      return `${eok >= 100 ? Math.round(eok).toLocaleString('ko-KR') : eok.toFixed(1)}억`;
+      const formatted =
+        Number.isInteger(eok) || eok >= 100
+          ? Math.round(eok).toLocaleString('ko-KR')
+          : eok.toFixed(1);
+      return `${formatted}억`;
     }
     if (val >= 1_000_000_000) {
       return `${(val / 1_000_000_000).toFixed(1)}B`;
@@ -52,10 +60,21 @@ export const ForecastBarChartCard: React.FC<ForecastBarChartCardProps> = ({
     return val.toLocaleString('ko-KR');
   };
 
-  const maxPeriodTotal = Math.max(
-    1,
+  const rawMaxPeriodTotal = Math.max(
+    0,
     ...periods.map((p) => totalsRow.values[p.key] ?? 0)
   );
+  const safeAxisUnit = yAxisUnit > 0 ? yAxisUnit : 20_000_000_000;
+  const stepCount =
+    rawMaxPeriodTotal > 0
+      ? Math.max(1, Math.ceil(rawMaxPeriodTotal / safeAxisUnit))
+      : 1;
+  const maxPeriodTotal = stepCount * safeAxisUnit;
+  const yAxisTicks = Array.from({ length: stepCount + 1 }, (_, idx) => {
+    const val = (stepCount - idx) * safeAxisUnit;
+    const bottomPct = (val / maxPeriodTotal) * 100;
+    return { val, bottomPct };
+  });
 
   const hoveredPeriod =
     hoveredPeriodKey !== null
@@ -79,6 +98,12 @@ export const ForecastBarChartCard: React.FC<ForecastBarChartCardProps> = ({
             <span className="font-semibold text-[#2563EB]">{badgeText}</span>
             <span aria-hidden="true">·</span>
             <span>막대그래프 시각화</span>
+            {axisUnitLabel && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-slate-600">{axisUnitLabel}</span>
+              </>
+            )}
           </div>
           <h3 className="text-sm sm:text-base font-bold text-[#172033] flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-[#2563EB] shrink-0" />
@@ -112,22 +137,26 @@ export const ForecastBarChartCard: React.FC<ForecastBarChartCardProps> = ({
             <div className="relative pt-8 pb-2">
               <div className="flex gap-3">
                 {/* Y-axis labels */}
-                <div className="w-16 shrink-0 h-64 flex flex-col justify-between text-right pr-2 font-mono text-[11px] text-slate-400 tabular-nums select-none">
-                  <span>{formatAxisValue(maxPeriodTotal)}</span>
-                  <span>{formatAxisValue(maxPeriodTotal * 0.75)}</span>
-                  <span>{formatAxisValue(maxPeriodTotal * 0.5)}</span>
-                  <span>{formatAxisValue(maxPeriodTotal * 0.25)}</span>
-                  <span>0</span>
+                <div className="w-16 shrink-0 relative h-64 pr-2 font-mono text-[11px] text-slate-400 tabular-nums select-none">
+                  {yAxisTicks.map((tick) => (
+                    <span
+                      key={tick.val}
+                      className="absolute right-2 translate-y-1/2 leading-none"
+                      style={{ bottom: `${tick.bottomPct}%` }}
+                    >
+                      {formatAxisValue(tick.val)}
+                    </span>
+                  ))}
                 </div>
 
                 {/* Plot Grid + 6 Columns */}
                 <div className="flex-1 relative h-64 border-l border-b border-slate-200">
                   {/* Horizontal gridlines */}
-                  {[0, 25, 50, 75, 100].map((pct) => (
+                  {yAxisTicks.map((tick) => (
                     <div
-                      key={pct}
+                      key={tick.val}
                       className="absolute inset-x-0 border-t border-slate-100 pointer-events-none"
-                      style={{ bottom: `${pct}%` }}
+                      style={{ bottom: `${tick.bottomPct}%` }}
                     />
                   ))}
 
