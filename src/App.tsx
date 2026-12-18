@@ -276,7 +276,7 @@ export default function App() {
         return;
       }
       setCurrentPage('upload');
-      if (uploadedDocs.length > 0) setIsBe1ModalOpen(true);
+      if (effectiveAccountType === 'operator' && uploadedDocs.length > 0) setIsBe1ModalOpen(true);
       scrollToTop();
       return;
     }
@@ -663,6 +663,10 @@ export default function App() {
     });
   };
 
+  const effectiveAccountType: UserAccountType | null = authUser
+    ? (authUser.accountType ?? null)
+    : guestAccountType;
+
   const runBackendIntakeCheck = useCallback(
     async (
       docsToCheck: UploadedDataCenterDoc[] = uploadedDocs,
@@ -724,6 +728,13 @@ export default function App() {
   );
 
   useEffect(() => {
+    // 계정 전환 또는 이력 복원 시 이용자 서류가 자동으로 운영자 분석에 전송되지 않게 한다.
+    if (effectiveAccountType !== 'operator') {
+      intakeAbortRef.current?.abort();
+      lastAutoDocKeyRef.current = '';
+      setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+      return;
+    }
     const docKey = uploadedDocs
       .map(
         (d) =>
@@ -749,7 +760,7 @@ export default function App() {
       intakeAbortRef.current?.abort();
       setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
     }
-  }, [uploadedDocs, aidcSpecs, analysisTitle, runBackendIntakeCheck]);
+  }, [uploadedDocs, aidcSpecs, analysisTitle, runBackendIntakeCheck, effectiveAccountType]);
 
   const resetWorkspaceState = useCallback(() => {
     intakeAbortRef.current?.abort();
@@ -790,6 +801,9 @@ export default function App() {
         setAuthUser(null);
         syncedEntrySignaturesRef.current.clear();
         if (hadUser) {
+          // 로그아웃 후 이전 계정의 입력 화면이나 분석 모달을 남기지 않는다.
+          setCurrentPage('landing');
+          setIsBe1ModalOpen(false);
           resetWorkspaceState();
           const guestHistory = loadInitialHistory();
           setAnalysisHistory(guestHistory);
@@ -951,10 +965,6 @@ export default function App() {
     currentPage === 'analysis_loading' ||
     currentPage === 'dashboard_preview';
 
-  const effectiveAccountType: UserAccountType | null = authUser
-    ? (authUser.accountType ?? null)
-    : guestAccountType;
-
   const activeDocs =
     uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
 
@@ -1035,6 +1045,7 @@ export default function App() {
               <div className="flex-1">
                 {currentPage === 'upload' && (
                   <UploadPage
+                    firebaseUid={authUser?.id ?? null}
                     accountType={effectiveAccountType}
                     uploadedDocs={uploadedDocs}
                     analysisTitle={analysisTitle}
