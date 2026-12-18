@@ -63,7 +63,7 @@ export const GuestRoleSelectionModal: React.FC<GuestRoleSelectionModalProps> = (
               가입 유형 선택
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              분석 목적에 맞는 유형을 선택하면 서류 업로드 화면으로 이동합니다.
+              분석 목적에 맞는 유형을 선택하면 해당 입력 화면으로 이동합니다.
             </p>
           </div>
           <button
@@ -174,7 +174,7 @@ export const GuestRoleSelectionModal: React.FC<GuestRoleSelectionModalProps> = (
                   : 'bg-[#2563EB]'
             }`}
           >
-            <span>서류 업로드로 이동</span>
+            <span>{selectedType === 'tenant' ? '이용 요금 견적으로 이동' : '서류 업로드로 이동'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
