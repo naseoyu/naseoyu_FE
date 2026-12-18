@@ -15,28 +15,36 @@ import {
   AidcProjectSpecs,
   AnalysisHistoryEntry,
   AdditionalAnalysisPayload,
-  CostItemInspection,
   AuthUser,
+  UserAccountType,
 } from './types';
-import {
-  SAMPLE_DATA_CENTER_PRESETS,
-  CORE_COST_ITEMS,
-} from './data/costTaxonomyData';
+import { SAMPLE_DATA_CENTER_PRESETS } from './data/costTaxonomyData';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { PromptSidebar } from './components/llm/PromptSidebar';
 import { LandingPage } from './pages/LandingPage';
 import { UploadPage } from './pages/UploadPage';
-import { AnalysisLoadingPage } from './pages/AnalysisLoadingPage';
 import { DashboardPreviewPage } from './pages/DashboardPreviewPage';
 import { auth } from './firebase';
+// 분석은 BE(BE1 Agent + 기준 Excel 모델)가 수행한다. 업로드 → 누락값 선택 → 분석 → 보고서는 이 모달에서 진행
+import { MissingCostSelectionModal } from './components/be1/MissingCostSelectionModal';
+import { GuestRoleSelectionModal } from './components/auth/GuestRoleSelectionModal';
 import {
   deleteHistoryEntryFromFirestore,
   ensureUserProfile,
   saveHistoryEntryToFirestore,
+  setUserAccountTypeOnce,
   subscribeUserHistories,
 } from './services/firebasePersistence';
+import {
+  Be1AnalysisRunState,
+  Be1IntakeCheckState,
+  Be1Preview,
+  Be1RequestError,
+  computeIntakeSignature,
+  requestPreview,
+} from './services/clientAnalysis';
 
 const INITIAL_AIDC_SPECS: AidcProjectSpecs = {
   commencementDate: '',
@@ -67,6 +75,22 @@ function getEntrySignature(entry: AnalysisHistoryEntry): string {
   const docKey = entry.documents.map((d) => `${d.id}:${d.name}`).join(',');
   return `${entry.id}|${entry.title}|${entry.memo}|${entry.result?.generatedAt ?? 'none'}|${docKey}`;
 }
+
+const INITIAL_BE1_INTAKE_STATE: Be1IntakeCheckState = {
+  status: 'idle',
+  signature: null,
+  preview: null,
+  errorMessage: null,
+  errorDetails: [],
+  checkedAt: null,
+};
+
+const INITIAL_BE1_ANALYSIS_STATE: Be1AnalysisRunState = {
+  state: 'idle',
+  runId: null,
+  stage: null,
+  message: null,
+};
 
 function loadInitialHistory(): AnalysisHistoryEntry[] {
   try {
@@ -103,147 +127,26 @@ export default function App() {
   const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
   const [firestoreFatalError, setFirestoreFatalError] = useState<Error | null>(null);
   const [isAuthPopupOpen, setIsAuthPopupOpen] = useState<boolean>(false);
+  const [guestAccountType, setGuestAccountType] =
+    useState<UserAccountType | null>(null);
+  const [isGuestRoleModalOpen, setIsGuestRoleModalOpen] =
+    useState<boolean>(false);
+  const [pendingGuestPreset, setPendingGuestPreset] =
+    useState<PresetSampleDoc | null>(null);
   const [chatMessages, setChatMessages] = useState<PromptChatMessage[]>([]);
-  const [costItemInspections, setCostItemInspections] = useState<
-    CostItemInspection[]
-  >([]);
-  const [isInspectingDocs, setIsInspectingDocs] = useState<boolean>(false);
-  const [inspectionError, setInspectionError] = useState<string | null>(null);
-  const [inspectionTrigger, setInspectionTrigger] = useState<number>(0);
+  const [isBe1ModalOpen, setIsBe1ModalOpen] = useState<boolean>(false);
+  const [be1IntakeState, setBe1IntakeState] = useState<Be1IntakeCheckState>(
+    INITIAL_BE1_INTAKE_STATE
+  );
+  const [be1AnalysisState, setBe1AnalysisState] = useState<Be1AnalysisRunState>(
+    INITIAL_BE1_ANALYSIS_STATE
+  );
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lastSyncedRunKeyRef = useRef<number | null>(null);
-  const lastInspectedSignatureRef = useRef<string>('');
-  const inspectionAbortRef = useRef<AbortController | null>(null);
   const syncedEntrySignaturesRef = useRef<Map<string, string>>(new Map());
   const prevAuthUidRef = useRef<string | null>(null);
-
-  const docsSignature = uploadedDocs
-    .map((d) => `${d.id}:${d.sizeBytes}:${d.base64Data ? 'b64' : 'meta'}`)
-    .join('|');
-
-  const runDocumentInspection = useCallback(
-    async (docsToInspect: UploadedDataCenterDoc[], force = false) => {
-      if (docsToInspect.length === 0) {
-        inspectionAbortRef.current?.abort();
-        lastInspectedSignatureRef.current = '';
-        setCostItemInspections([]);
-        setIsInspectingDocs(false);
-        setInspectionError(null);
-        return;
-      }
-
-      const sig = docsToInspect
-        .map((d) => `${d.id}:${d.sizeBytes}:${d.base64Data ? 'b64' : 'meta'}`)
-        .join('|');
-      if (!force && sig === lastInspectedSignatureRef.current) {
-        return;
-      }
-
-      inspectionAbortRef.current?.abort();
-      const controller = new AbortController();
-      inspectionAbortRef.current = controller;
-
-      setIsInspectingDocs(true);
-      setInspectionError(null);
-
-      try {
-        const res = await fetch('/api/inspect-documents', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            documents: docsToInspect.map((d) => ({
-              id: d.id,
-              name: d.name,
-              sizeBytes: d.sizeBytes,
-              pageCount: d.pageCount,
-              sourceType: d.sourceType,
-              documentSummary: d.documentSummary,
-              base64Data: d.base64Data,
-            })),
-            aidcSpecs,
-          }),
-        });
-
-        const data = await res.json();
-        if (controller.signal.aborted) return;
-
-        if (!res.ok) {
-          setInspectionError(
-            data.error || '문서를 읽어 11대 비용 항목을 확인하는 중 오류가 발생했습니다.'
-          );
-          setCostItemInspections([]);
-          setIsInspectingDocs(false);
-          return;
-        }
-
-        const rawItems: Array<{
-          itemNumber: number;
-          itemName?: string;
-          existsInDocument: boolean;
-          detectedValue?: string;
-          estimatedValue?: string;
-          estimateBasis?: string;
-        }> = Array.isArray(data.items) ? data.items : [];
-
-        const itemMap = new Map(rawItems.map((it) => [Number(it.itemNumber), it]));
-
-        setCostItemInspections((prev) => {
-          const prevCheckMap = new Map(
-            prev.map((p) => [p.itemNumber, p.includeEstimate])
-          );
-          return CORE_COST_ITEMS.map((coreItem) => {
-            const matched = itemMap.get(coreItem.itemNumber);
-            const exists = Boolean(matched?.existsInDocument);
-            return {
-              itemNumber: coreItem.itemNumber,
-              name: coreItem.name,
-              category: coreItem.category,
-              existsInDocument: exists,
-              detectedValue:
-                matched?.detectedValue?.trim() || (exists ? '문서 내 확인됨' : '미기재'),
-              estimatedValue: exists
-                ? '-'
-                : matched?.estimatedValue?.trim() || '추정치 산출 필요',
-              estimateBasis:
-                matched?.estimateBasis?.trim() ||
-                (exists
-                  ? '업로드된 문서 내에서 해당 비용 항목이 확인되었습니다.'
-                  : '업로드된 문서 내에서 해당 비용 항목이 확인되지 않았습니다.'),
-              includeEstimate: exists
-                ? false
-                : prevCheckMap.get(coreItem.itemNumber) ?? false,
-            };
-          });
-        });
-
-        lastInspectedSignatureRef.current = sig;
-        setIsInspectingDocs(false);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setInspectionError(
-          err instanceof Error
-            ? `문서 읽기 오류: ${err.message}`
-            : '문서 읽기 서버와 연결할 수 없습니다.'
-        );
-        setCostItemInspections([]);
-        setIsInspectingDocs(false);
-      }
-    },
-    [aidcSpecs]
-  );
-
-  useEffect(() => {
-    if (uploadedDocs.length === 0) {
-      inspectionAbortRef.current?.abort();
-      lastInspectedSignatureRef.current = '';
-      setCostItemInspections([]);
-      setIsInspectingDocs(false);
-      setInspectionError(null);
-      return;
-    }
-    void runDocumentInspection(uploadedDocs, inspectionTrigger > 0);
-  }, [docsSignature, inspectionTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
+  const intakeAbortRef = useRef<AbortController | null>(null);
+  const lastAutoDocKeyRef = useRef<string>('');
 
   useEffect(() => {
     const matched = analysisHistory.find((e) => e.runKey === analysisRunKey);
@@ -359,24 +262,29 @@ export default function App() {
           });
         }
       }
-    } else if (page === 'analysis_loading') {
-      if (uploadedDocs.length === 0) {
-        setUploadedDocs(getDefaultDocs());
+    } else if (page === 'upload') {
+      if (!authUser && !guestAccountType) {
+        setPendingGuestPreset(null);
+        setIsGuestRoleModalOpen(true);
+        return;
       }
-      setIsAdditionalRun(false);
-      setAddedDocCount(0);
-      setAnalysisRunKey((k) => Math.max(k + 1, Date.now()));
+    } else if (page === 'analysis_loading') {
+      // 별도 로딩 페이지 없이 업로드 화면의 분석 모달에서 진행한다
+      if (!authUser && !guestAccountType) {
+        setPendingGuestPreset(null);
+        setIsGuestRoleModalOpen(true);
+        return;
+      }
+      setCurrentPage('upload');
+      if (uploadedDocs.length > 0) setIsBe1ModalOpen(true);
+      scrollToTop();
+      return;
     }
     setCurrentPage(page);
     scrollToTop();
   };
 
-  const handleStartUpload = () => {
-    setCurrentPage('upload');
-    scrollToTop();
-  };
-
-  const handleSelectPreset = (preset: PresetSampleDoc) => {
+  const applyPresetAndGoUpload = useCallback((preset: PresetSampleDoc) => {
     const doc: UploadedDataCenterDoc = {
       id: preset.id,
       name: preset.name,
@@ -390,6 +298,38 @@ export default function App() {
       if (prev.some((d) => d.id === doc.id)) return prev;
       return [...prev, doc];
     });
+    setCurrentPage('upload');
+    scrollToTop();
+  }, []);
+
+  const handleStartUpload = () => {
+    if (!authUser && !guestAccountType) {
+      setPendingGuestPreset(null);
+      setIsGuestRoleModalOpen(true);
+      return;
+    }
+    setCurrentPage('upload');
+    scrollToTop();
+  };
+
+  const handleSelectPreset = (preset: PresetSampleDoc) => {
+    if (!authUser && !guestAccountType) {
+      setPendingGuestPreset(preset);
+      setIsGuestRoleModalOpen(true);
+      return;
+    }
+    applyPresetAndGoUpload(preset);
+  };
+
+  const handleConfirmGuestRole = (selectedType: UserAccountType) => {
+    setGuestAccountType(selectedType);
+    setIsGuestRoleModalOpen(false);
+    if (pendingGuestPreset) {
+      const preset = pendingGuestPreset;
+      setPendingGuestPreset(null);
+      applyPresetAndGoUpload(preset);
+      return;
+    }
     setCurrentPage('upload');
     scrollToTop();
   };
@@ -484,7 +424,14 @@ export default function App() {
     if (analysisRequest.trim()) {
       syncAnalysisRequestToChat(analysisRequest, nextRunKey);
     }
-    setCurrentPage('analysis_loading');
+    // 데이터 확인 → 누락값 선택 → 분석 → 보고서 (모달). 선택 확정 전에는 분석을 시작하지 않는다.
+    setIsBe1ModalOpen(true);
+  };
+
+  const handleBe1Completed = (result: CustomAnalysisResult) => {
+    handleAnalysisComplete(result);
+    setIsBe1ModalOpen(false);
+    setCurrentPage('dashboard_preview');
     scrollToTop();
   };
 
@@ -558,8 +505,7 @@ export default function App() {
     setAddedDocCount(payload.newDocs.length);
     setAnalysisRunKey(nextRunKey);
     syncAnalysisRequestToChat(nextRequest, nextRunKey);
-    setCurrentPage('analysis_loading');
-    scrollToTop();
+    setIsBe1ModalOpen(true); // 추가 서류도 같은 누락값 확인·선택 절차를 거친다
   };
 
   const handleAnalysisComplete = useCallback(
@@ -717,13 +663,98 @@ export default function App() {
     });
   };
 
+  const runBackendIntakeCheck = useCallback(
+    async (
+      docsToCheck: UploadedDataCenterDoc[] = uploadedDocs,
+      specsToCheck: AidcProjectSpecs = aidcSpecs,
+      titleToCheck: string = analysisTitle
+    ) => {
+      intakeAbortRef.current?.abort();
+      if (docsToCheck.length === 0) {
+        setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+        return;
+      }
+
+      const controller = new AbortController();
+      intakeAbortRef.current = controller;
+      const sig = computeIntakeSignature(docsToCheck, specsToCheck, titleToCheck);
+
+      setBe1IntakeState((prev) => ({
+        ...prev,
+        status: 'checking',
+        errorMessage: null,
+        errorDetails: [],
+      }));
+
+      try {
+        const preview = await requestPreview(
+          docsToCheck,
+          specsToCheck,
+          titleToCheck,
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        const canAnalyze =
+          Boolean(preview.analysis_readiness?.can_analyze) &&
+          (preview.analysis_readiness?.blocking_reasons?.length ?? 0) === 0;
+        setBe1IntakeState({
+          status: canAnalyze ? 'verified' : 'blocked',
+          signature: sig,
+          preview,
+          errorMessage: null,
+          errorDetails: [],
+          checkedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        const body = err instanceof Be1RequestError ? err.body : null;
+        setBe1IntakeState({
+          status: 'error',
+          signature: sig,
+          preview: null,
+          errorMessage:
+            body?.error ||
+            (err instanceof Error ? err.message : '분석 서버와 연결할 수 없습니다.'),
+          errorDetails: body?.details || [],
+          checkedAt: new Date().toISOString(),
+        });
+      }
+    },
+    [uploadedDocs, aidcSpecs, analysisTitle]
+  );
+
+  useEffect(() => {
+    const docKey = uploadedDocs
+      .map(
+        (d) =>
+          `${d.id}:${d.originalFileName || d.name}:${d.sizeBytes}:${d.base64Data ? d.base64Data.length : 0}`
+      )
+      .join('|');
+
+    if (docKey === lastAutoDocKeyRef.current) return;
+    lastAutoDocKeyRef.current = docKey;
+
+    setBe1AnalysisState(INITIAL_BE1_ANALYSIS_STATE);
+
+    if (uploadedDocs.length === 0) {
+      intakeAbortRef.current?.abort();
+      setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+      return;
+    }
+
+    const hasFileContent = uploadedDocs.some((d) => Boolean(d.base64Data));
+    if (hasFileContent) {
+      void runBackendIntakeCheck(uploadedDocs, aidcSpecs, analysisTitle);
+    } else {
+      intakeAbortRef.current?.abort();
+      setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+    }
+  }, [uploadedDocs, aidcSpecs, analysisTitle, runBackendIntakeCheck]);
+
   const resetWorkspaceState = useCallback(() => {
-    inspectionAbortRef.current?.abort();
-    lastInspectedSignatureRef.current = '';
+    intakeAbortRef.current?.abort();
+    lastAutoDocKeyRef.current = '';
     setUploadedDocs([]);
-    setCostItemInspections([]);
-    setIsInspectingDocs(false);
-    setInspectionError(null);
     setAnalysisTitle('');
     setAnalysisRequest('');
     setRequestMemo('');
@@ -735,6 +766,11 @@ export default function App() {
     setIsAdditionalRun(false);
     setAddedDocCount(0);
     setChatMessages([]);
+    setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+    setBe1AnalysisState(INITIAL_BE1_ANALYSIS_STATE);
+    setGuestAccountType(null);
+    setIsGuestRoleModalOpen(false);
+    setPendingGuestPreset(null);
     setAnalysisRunKey((k) => Math.max(k + 1, Date.now()));
   }, []);
 
@@ -851,12 +887,9 @@ export default function App() {
   };
 
   const handleNewAnalysis = () => {
-    inspectionAbortRef.current?.abort();
-    lastInspectedSignatureRef.current = '';
+    intakeAbortRef.current?.abort();
+    lastAutoDocKeyRef.current = '';
     setUploadedDocs([]);
-    setCostItemInspections([]);
-    setIsInspectingDocs(false);
-    setInspectionError(null);
     setAnalysisTitle('');
     setAnalysisRequest('');
     setRequestMemo('');
@@ -867,32 +900,11 @@ export default function App() {
     setActiveHistoryId(null);
     setIsAdditionalRun(false);
     setAddedDocCount(0);
+    setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
+    setBe1AnalysisState(INITIAL_BE1_ANALYSIS_STATE);
     setAnalysisRunKey((k) => Math.max(k + 1, Date.now()));
     setCurrentPage('upload');
     scrollToTop();
-  };
-
-  const handleToggleCostItemEstimate = (itemNumber: number) => {
-    setCostItemInspections((prev) =>
-      prev.map((item) =>
-        item.itemNumber === itemNumber && !item.existsInDocument
-          ? { ...item, includeEstimate: !item.includeEstimate }
-          : item
-      )
-    );
-  };
-
-  const handleToggleAllMissingEstimates = (include: boolean) => {
-    setCostItemInspections((prev) =>
-      prev.map((item) =>
-        !item.existsInDocument ? { ...item, includeEstimate: include } : item
-      )
-    );
-  };
-
-  const handleReinspectDocs = () => {
-    lastInspectedSignatureRef.current = '';
-    setInspectionTrigger((c) => c + 1);
   };
 
   const handleAddChatMessage = (msg: PromptChatMessage) => {
@@ -928,7 +940,8 @@ export default function App() {
       setIsAdditionalRun(false);
       setAddedDocCount(0);
       setAnalysisRunKey((k) => Math.max(k + 1, Date.now()));
-      setCurrentPage('analysis_loading');
+      setCurrentPage('upload');
+      setIsBe1ModalOpen(true);
       scrollToTop();
     }
   };
@@ -937,6 +950,10 @@ export default function App() {
     currentPage === 'upload' ||
     currentPage === 'analysis_loading' ||
     currentPage === 'dashboard_preview';
+
+  const effectiveAccountType: UserAccountType | null = authUser
+    ? (authUser.accountType ?? null)
+    : guestAccountType;
 
   const activeDocs =
     uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
@@ -954,9 +971,17 @@ export default function App() {
           onNavigate={handleNavigate}
           uploadedCount={uploadedDocs.length}
           authUser={authUser}
+          guestAccountType={guestAccountType}
           analysisHistory={analysisHistory}
           onSelectHistoryEntry={handleSelectHistoryEntryFromHeader}
           onViewSavedResults={handleViewSavedResults}
+          onSelectAccountType={(nextType: UserAccountType) => {
+            if (!authUser) return;
+            setAuthUser({ ...authUser, accountType: nextType });
+            void setUserAccountTypeOnce(authUser.id, nextType).catch((err) => {
+              if (err instanceof Error) setFirestoreFatalError(err);
+            });
+          }}
           onLogout={handleLogout}
           onOpenAuth={handleOpenAuthFromHeader}
         />
@@ -1010,6 +1035,7 @@ export default function App() {
               <div className="flex-1">
                 {currentPage === 'upload' && (
                   <UploadPage
+                    accountType={effectiveAccountType}
                     uploadedDocs={uploadedDocs}
                     analysisTitle={analysisTitle}
                     analysisRequest={analysisRequest}
@@ -1018,12 +1044,15 @@ export default function App() {
                     focusArea={focusArea}
                     aidcSpecs={aidcSpecs}
                     chatMessages={chatMessages}
-                    costItemInspections={costItemInspections}
-                    isInspectingDocs={isInspectingDocs}
-                    inspectionError={inspectionError}
-                    onToggleCostItemEstimate={handleToggleCostItemEstimate}
-                    onToggleAllMissingEstimates={handleToggleAllMissingEstimates}
-                    onReinspectDocs={handleReinspectDocs}
+                    be1IntakeState={be1IntakeState}
+                    be1AnalysisState={be1AnalysisState}
+                    hasBackendResult={Boolean(analysisResult?.be1Report)}
+                    isIntakeStale={
+                      be1IntakeState.signature !== null &&
+                      be1IntakeState.signature !==
+                        computeIntakeSignature(uploadedDocs, aidcSpecs, analysisTitle)
+                    }
+                    onCheckIntake={() => void runBackendIntakeCheck()}
                     onAddDocs={handleAddDocs}
                     onRemoveDoc={handleRemoveDoc}
                     onUpdateDocTitle={handleUpdateDocTitle}
@@ -1038,25 +1067,55 @@ export default function App() {
                     onBackToLanding={() => handleNavigate('landing')}
                   />
                 )}
-
-                {currentPage === 'analysis_loading' && (
-                  <AnalysisLoadingPage
-                    uploadedDocs={activeDocs}
-                    analysisTitle={analysisTitle}
-                    isAdditionalRun={isAdditionalRun}
-                    addedDocCount={addedDocCount}
-                    analysisRequest={analysisRequest}
-                    requestMemo={requestMemo}
-                    timeframe={timeframe}
-                    focusArea={focusArea}
-                    aidcSpecs={aidcSpecs}
-                    costItemInspections={costItemInspections}
-                    analysisRunKey={analysisRunKey}
-                    onAnalysisComplete={handleAnalysisComplete}
-                    onProceedToDashboard={handleProceedToDashboard}
-                    onBackToUpload={() => handleNavigate('upload')}
-                  />
-                )}
+                <MissingCostSelectionModal
+                  open={isBe1ModalOpen}
+                  docs={uploadedDocs}
+                  specs={aidcSpecs}
+                  analysisTitle={analysisTitle}
+                  verifiedPreview={
+                    be1IntakeState.signature !== null &&
+                    be1IntakeState.signature ===
+                      computeIntakeSignature(uploadedDocs, aidcSpecs, analysisTitle) &&
+                    (be1IntakeState.status === 'verified' ||
+                      be1IntakeState.status === 'blocked')
+                      ? be1IntakeState.preview
+                      : null
+                  }
+                  onPreviewResolved={(preview: Be1Preview) => {
+                    const canAnalyze =
+                      Boolean(preview.analysis_readiness?.can_analyze) &&
+                      (preview.analysis_readiness?.blocking_reasons?.length ?? 0) === 0;
+                    setBe1IntakeState({
+                      status: canAnalyze ? 'verified' : 'blocked',
+                      signature: computeIntakeSignature(
+                        uploadedDocs,
+                        aidcSpecs,
+                        analysisTitle
+                      ),
+                      preview,
+                      errorMessage: null,
+                      errorDetails: [],
+                      checkedAt: new Date().toISOString(),
+                    });
+                  }}
+                  onPreviewError={(message: string, details: string[]) => {
+                    setBe1IntakeState({
+                      status: 'error',
+                      signature: computeIntakeSignature(
+                        uploadedDocs,
+                        aidcSpecs,
+                        analysisTitle
+                      ),
+                      preview: null,
+                      errorMessage: message,
+                      errorDetails: details,
+                      checkedAt: new Date().toISOString(),
+                    });
+                  }}
+                  onAnalysisStateChange={setBe1AnalysisState}
+                  onClose={() => setIsBe1ModalOpen(false)}
+                  onCompleted={handleBe1Completed}
+                />
 
                 {currentPage === 'dashboard_preview' && (
                   <DashboardPreviewPage
@@ -1084,6 +1143,16 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <GuestRoleSelectionModal
+        isOpen={isGuestRoleModalOpen}
+        initialType={guestAccountType}
+        onClose={() => {
+          setIsGuestRoleModalOpen(false);
+          setPendingGuestPreset(null);
+        }}
+        onConfirm={handleConfirmGuestRole}
+      />
     </div>
   );
 }

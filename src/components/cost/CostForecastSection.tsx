@@ -85,6 +85,8 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
   );
   const [granularityMode, setGranularityMode] = useState<'25' | '12'>('25');
   const [unitMode, setUnitMode] = useState<ForecastUnitMode>('won');
+  const [includeGpuDepreciation, setIncludeGpuDepreciation] =
+    useState<boolean>(true);
   const [showAllUnitsTogether, setShowAllUnitsTogether] = useState<boolean>(false);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
 
@@ -119,12 +121,40 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
   }, [periods]);
 
   const rows25 = useMemo(() => buildRows25(matrix25, periods), [matrix25, periods]);
-  const totals25 = useMemo(() => computeTotalsRow(rows25, periods), [rows25, periods]);
-
   const rows12 = useMemo(() => buildRows12(rows25, periods), [rows25, periods]);
-  const totals12 = useMemo(() => computeTotalsRow(rows12, periods), [rows12, periods]);
+
+  const displayRows25 = useMemo(
+    () =>
+      includeGpuDepreciation
+        ? rows25
+        : rows25.filter((r) => r.name !== '감가상각비_GPU_System'),
+    [rows25, includeGpuDepreciation]
+  );
+  const displayTotals25 = useMemo(
+    () => computeTotalsRow(displayRows25, periods),
+    [displayRows25, periods]
+  );
+
+  const displayRows12 = useMemo(
+    () =>
+      includeGpuDepreciation
+        ? rows12
+        : rows12.filter((r) => r.name !== '감가상각비_GPU_System'),
+    [rows12, includeGpuDepreciation]
+  );
+  const displayTotals12 = useMemo(
+    () => computeTotalsRow(displayRows12, periods),
+    [displayRows12, periods]
+  );
 
   const totalMonths = getTotalMonths(periods);
+  const chartYAxisUnit = includeGpuDepreciation
+    ? 5_000_000_000
+    : 1_000_000_000;
+  const chartMinYAxisSteps = includeGpuDepreciation ? 4 : 3;
+  const chartAxisUnitLabel = includeGpuDepreciation
+    ? '세로축 눈금 0 · 50억 · 100억 · 150억 · 200억 · 감가상각비_GPU_System 포함'
+    : '세로축 눈금 간격 10억 · 감가상각비_GPU_System 제외';
 
   const handleCellChange = (
     itemNumber: number,
@@ -160,9 +190,14 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
   };
 
   const handleToggleEditMode = () => {
-    if (!isEditMode && !showAllUnitsTogether) {
-      if (granularityMode !== '25') setGranularityMode('25');
-      if (unitMode !== 'won') setUnitMode('won');
+    if (!isEditMode) {
+      if (!showAllUnitsTogether) {
+        if (granularityMode !== '25') setGranularityMode('25');
+        if (unitMode !== 'won') setUnitMode('won');
+      }
+      if (!includeGpuDepreciation) {
+        setIncludeGpuDepreciation(true);
+      }
     }
     setIsEditMode((v) => !v);
   };
@@ -176,7 +211,7 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
     <section className="mb-10 space-y-8">
       {/* Control Toolbar Card */}
       <div className="card-enterprise p-5 sm:p-6 bg-white">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+        <div className="flex flex-col gap-4">
           {/* Section Title + Summary Metrics */}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1">
@@ -208,12 +243,12 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
               25가지 세부 비용 항목을 입력하면 <strong>12개 통합 항목</strong>으로 자동 합산되며,{' '}
-              <strong>원 단위</strong>와 <strong>억 단위</strong> 표·막대그래프를 토글 버튼으로 전환해 확인할 수 있습니다.
+              <strong>원/억 단위</strong> 및 <strong>감가상각비_GPU_System 포함/제외</strong> 버튼으로 표와 그래프(포함 0~200억 · 50억 단위 / 제외 10억 단위)를 전환해 확인할 수 있습니다.
             </p>
           </div>
 
-          {/* Interactive 25/12 & Won/Eok Switches + View All */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {/* Interactive 25/12, Won/Eok & GPU Depreciation Switches + View All */}
+          <div className="flex flex-wrap items-center gap-2.5">
             {/* ON/OFF Granularity Switch: 25개 항목 <-> 12개 항목 */}
             <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-[10px] bg-slate-50 border border-slate-200">
               <button
@@ -328,6 +363,58 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
               </button>
             </div>
 
+            {/* ON/OFF GPU System Depreciation Switch: 감가상각비_GPU_System 포함 <-> 제외 */}
+            <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-[10px] bg-slate-50 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setIncludeGpuDepreciation(true)}
+                className={`text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                  includeGpuDepreciation
+                    ? 'text-[#2563EB]'
+                    : 'text-slate-500 hover:text-[#172033]'
+                }`}
+              >
+                감가상각비_GPU_System 포함
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!includeGpuDepreciation}
+                aria-label="감가상각비_GPU_System 포함 또는 제외 전환 스위치"
+                onClick={() => {
+                  if (includeGpuDepreciation && isEditMode) {
+                    setIsEditMode(false);
+                  }
+                  setIncludeGpuDepreciation((prev) => !prev);
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                  !includeGpuDepreciation ? 'bg-[#2563EB]' : 'bg-[#172033]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    !includeGpuDepreciation ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (isEditMode) setIsEditMode(false);
+                  setIncludeGpuDepreciation(false);
+                }}
+                className={`text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                  !includeGpuDepreciation
+                    ? 'text-[#2563EB]'
+                    : 'text-slate-500 hover:text-[#172033]'
+                }`}
+              >
+                제외
+              </button>
+            </div>
+
             {/* Toggle All 4 Tables + 4 Charts simultaneously */}
             <button
               type="button"
@@ -350,11 +437,14 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
         <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs tabular-nums">
             <div>
-              <span className="text-slate-500 mr-1.5">총 운영 비용 합계({totalMonths}개월):</span>
+              <span className="text-slate-500 mr-1.5">
+                총 운영 비용 합계({totalMonths}개월
+                {includeGpuDepreciation ? '' : ' · 감가상각비_GPU_System 제외'}):
+              </span>
               <strong className="font-mono text-[#172033] text-sm">
                 {unitMode === 'eok' && !showAllUnitsTogether
-                  ? `${formatEok(totals25.total)} 억 원`
-                  : `${formatWon(totals25.total)} 원`}
+                  ? `${formatEok(displayTotals25.total)} 억 원`
+                  : `${formatWon(displayTotals25.total)} 원`}
               </strong>
             </div>
             <span className="text-slate-300 hidden sm:inline" aria-hidden="true">|</span>
@@ -362,8 +452,8 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
               <span className="text-slate-500 mr-1.5">월평균 비용:</span>
               <strong className="font-mono text-[#2563EB] text-sm">
                 {unitMode === 'eok' && !showAllUnitsTogether
-                  ? `${formatEok(totals25.monthlyAvg)} 억 원`
-                  : `${formatWon(totals25.monthlyAvg)} 원`}
+                  ? `${formatEok(displayTotals25.monthlyAvg)} 억 원`
+                  : `${formatWon(displayTotals25.monthlyAvg)} 원`}
               </strong>
             </div>
           </div>
@@ -412,24 +502,27 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
           {showWon && (
             <div className="space-y-5">
               <ForecastTableCard
-                badgeText="표 1 · 25개 세부 항목 (원 단위)"
-                title="년차별 데이터센터 운영 비용 전망 (GPU Cluster 운영비용 포함)"
+                badgeText={`표 1 · ${displayRows25.length}개 세부 항목 (원 단위${includeGpuDepreciation ? '' : ' · 감가상각비_GPU_System 제외'})`}
+                title={`년차별 데이터센터 운영 비용 전망 (${includeGpuDepreciation ? '감가상각비_GPU_System 포함' : '감가상각비_GPU_System 제외'})`}
                 unitMode="won"
                 periods={periods}
-                rows={rows25}
-                totalsRow={totals25}
+                rows={displayRows25}
+                totalsRow={displayTotals25}
                 isEditable={isEditMode}
                 onCellChange={handleCellChange}
                 onPeriodChange={handlePeriodChange}
               />
 
               <ForecastBarChartCard
-                badgeText="막대그래프 1 · 25개 세부 항목 (원 단위)"
-                title="25개 세부 항목별 데이터센터 운영 비용 막대그래프"
+                badgeText={`막대그래프 1 · ${displayRows25.length}개 세부 항목 (원 단위)`}
+                title={`25개 세부 항목별 데이터센터 운영 비용 막대그래프 (${includeGpuDepreciation ? '감가상각비_GPU_System 포함' : '감가상각비_GPU_System 제외'})`}
                 unitMode="won"
                 periods={periods}
-                rows={rows25}
-                totalsRow={totals25}
+                rows={displayRows25}
+                totalsRow={displayTotals25}
+                yAxisUnit={chartYAxisUnit}
+                minYAxisSteps={chartMinYAxisSteps}
+                axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
           )}
@@ -437,21 +530,24 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
           {showEok && (
             <div className="space-y-5">
               <ForecastTableCard
-                badgeText="표 2 · 25개 세부 항목 (억 단위)"
-                title="년차별 데이터센터 운영 비용 전망 (GPU Cluster 운영비용 포함)"
+                badgeText={`표 2 · ${displayRows25.length}개 세부 항목 (억 단위${includeGpuDepreciation ? '' : ' · 감가상각비_GPU_System 제외'})`}
+                title={`년차별 데이터센터 운영 비용 전망 (${includeGpuDepreciation ? '감가상각비_GPU_System 포함' : '감가상각비_GPU_System 제외'})`}
                 unitMode="eok"
                 periods={periods}
-                rows={rows25}
-                totalsRow={totals25}
+                rows={displayRows25}
+                totalsRow={displayTotals25}
               />
 
               <ForecastBarChartCard
-                badgeText="막대그래프 2 · 25개 세부 항목 (억 단위)"
-                title="25개 세부 항목별 데이터센터 운영 비용 막대그래프"
+                badgeText={`막대그래프 2 · ${displayRows25.length}개 세부 항목 (억 단위)`}
+                title={`25개 세부 항목별 데이터센터 운영 비용 막대그래프 (${includeGpuDepreciation ? '감가상각비_GPU_System 포함' : '감가상각비_GPU_System 제외'})`}
                 unitMode="eok"
                 periods={periods}
-                rows={rows25}
-                totalsRow={totals25}
+                rows={displayRows25}
+                totalsRow={displayTotals25}
+                yAxisUnit={chartYAxisUnit}
+                minYAxisSteps={chartMinYAxisSteps}
+                axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
           )}
@@ -475,21 +571,24 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
           {showWon && (
             <div className="space-y-5">
               <ForecastTableCard
-                badgeText="표 3 · 12개 통합 항목 (원 단위)"
-                title="년차별 데이터센터 운영 비용 전망 (12개 통합 항목 · GPU Cluster 운영비용 포함)"
+                badgeText={`표 3 · ${displayRows12.length}개 통합 항목 (원 단위${includeGpuDepreciation ? '' : ' · 감가상각비_GPU_System 제외'})`}
+                title={`년차별 데이터센터 운영 비용 전망 (12개 통합 항목 · ${includeGpuDepreciation ? '감가상각비_GPU_System 포함' : '감가상각비_GPU_System 제외'})`}
                 unitMode="won"
                 periods={periods}
-                rows={rows12}
-                totalsRow={totals12}
+                rows={displayRows12}
+                totalsRow={displayTotals12}
               />
 
               <ForecastBarChartCard
-                badgeText="막대그래프 3 · 12개 통합 항목 (원 단위)"
-                title="12개 통합 항목별 데이터센터 운영 비용 막대그래프"
+                badgeText={`막대그래프 3 · ${displayRows12.length}개 통합 항목 (원 단위)`}
+                title={`12개 통합 항목별 데이터센터 운영 비용 막대그래프 (${includeGpuDepreciation ? '감가상각비_GPU_System 포함' : '감가상각비_GPU_System 제외'})`}
                 unitMode="won"
                 periods={periods}
-                rows={rows12}
-                totalsRow={totals12}
+                rows={displayRows12}
+                totalsRow={displayTotals12}
+                yAxisUnit={chartYAxisUnit}
+                minYAxisSteps={chartMinYAxisSteps}
+                axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
           )}
@@ -497,21 +596,24 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
           {showEok && (
             <div className="space-y-5">
               <ForecastTableCard
-                badgeText="표 4 · 12개 통합 항목 (억 단위)"
-                title="년차별 데이터센터 운영 비용 전망 (12개 통합 항목 · GPU Cluster 운영비용 포함)"
+                badgeText={`표 4 · ${displayRows12.length}개 통합 항목 (억 단위${includeGpuDepreciation ? '' : ' · 감가상각비_GPU_System 제외'})`}
+                title={`년차별 데이터센터 운영 비용 전망 (12개 통합 항목 · ${includeGpuDepreciation ? '감가상각비_GPU_System 포함' : '감가상각비_GPU_System 제외'})`}
                 unitMode="eok"
                 periods={periods}
-                rows={rows12}
-                totalsRow={totals12}
+                rows={displayRows12}
+                totalsRow={displayTotals12}
               />
 
               <ForecastBarChartCard
-                badgeText="막대그래프 4 · 12개 통합 항목 (억 단위)"
-                title="12개 통합 항목별 데이터센터 운영 비용 막대그래프"
+                badgeText={`막대그래프 4 · ${displayRows12.length}개 통합 항목 (억 단위)`}
+                title={`12개 통합 항목별 데이터센터 운영 비용 막대그래프 (${includeGpuDepreciation ? '감가상각비_GPU_System 포함' : '감가상각비_GPU_System 제외'})`}
                 unitMode="eok"
                 periods={periods}
-                rows={rows12}
-                totalsRow={totals12}
+                rows={displayRows12}
+                totalsRow={displayTotals12}
+                yAxisUnit={chartYAxisUnit}
+                minYAxisSteps={chartMinYAxisSteps}
+                axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
           )}
