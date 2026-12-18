@@ -152,9 +152,6 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
     ? 5_000_000_000
     : 1_000_000_000;
   const chartMinYAxisSteps = includeGpuDepreciation ? 4 : 3;
-  const chartAxisUnitLabel = includeGpuDepreciation
-    ? '세로축 눈금 0 · 50억 · 100억 · 150억 · 200억 · 감가상각비_GPU_System 포함'
-    : '세로축 눈금 간격 10억 · 감가상각비_GPU_System 제외';
 
   const handleCellChange = (
     itemNumber: number,
@@ -522,7 +519,6 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 totalsRow={displayTotals25}
                 yAxisUnit={chartYAxisUnit}
                 minYAxisSteps={chartMinYAxisSteps}
-                axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
           )}
@@ -547,7 +543,6 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 totalsRow={displayTotals25}
                 yAxisUnit={chartYAxisUnit}
                 minYAxisSteps={chartMinYAxisSteps}
-                axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
           )}
@@ -588,7 +583,6 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 totalsRow={displayTotals12}
                 yAxisUnit={chartYAxisUnit}
                 minYAxisSteps={chartMinYAxisSteps}
-                axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
           )}
@@ -613,7 +607,6 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 totalsRow={displayTotals12}
                 yAxisUnit={chartYAxisUnit}
                 minYAxisSteps={chartMinYAxisSteps}
-                axisUnitLabel={chartAxisUnitLabel}
               />
             </div>
           )}

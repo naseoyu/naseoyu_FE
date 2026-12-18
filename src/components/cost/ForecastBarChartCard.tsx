@@ -227,7 +227,7 @@ const ChartSubPlot: React.FC<ChartSubPlotProps> = ({
       <div className="relative pt-8 pb-2">
         <div className="flex gap-3">
           {/* Y-axis labels (Korean units) */}
-          <div className="w-16 shrink-0 relative h-64 pr-2 font-mono text-[11px] text-slate-500 font-medium tabular-nums select-none">
+          <div className="w-16 shrink-0 relative h-[333px] pr-2 font-mono text-[11px] text-slate-500 font-medium tabular-nums select-none">
             {yAxisTicks.map((tick) => (
               <span
                 key={tick.val}
@@ -240,7 +240,7 @@ const ChartSubPlot: React.FC<ChartSubPlotProps> = ({
           </div>
 
           {/* Plot Grid + 6 Columns */}
-          <div className="flex-1 relative h-64 border-l border-b border-slate-200">
+          <div className="flex-1 relative h-[333px] border-l border-b border-slate-200">
             {/* Horizontal gridlines */}
             {yAxisTicks.map((tick) => (
               <div
