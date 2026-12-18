@@ -1,3 +1,4 @@
+import { requestTenantQuote, listQuotes, saveQuote, type QuoteHistory } from '../services/clientAnalysis';
 import React, { useState, useRef } from 'react';
 import {
   ArrowRight,
@@ -28,6 +29,7 @@ import { AnalysisRequestSection } from '../components/upload/AnalysisRequestSect
 import { UploadSecurityNotice } from '../components/upload/UploadSecurityNotice';
 
 interface UploadPageProps {
+  firebaseUid: string | null;
   accountType?: UserAccountType | null;
   uploadedDocs: UploadedDataCenterDoc[];
   analysisTitle: string;
@@ -57,6 +59,7 @@ interface UploadPageProps {
 }
 
 export const UploadPage: React.FC<UploadPageProps> = ({
+  firebaseUid,
   accountType = null,
   uploadedDocs,
   analysisTitle: _analysisTitle,
@@ -132,20 +135,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
     });
   };
 
-  const handleAddGpuSystem = () => {
-    if (gpuSystemEntries.length >= 20) return;
-    syncGpuSystems([
-      ...gpuSystemEntries,
-      {
-        id: `gpu-sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        gpuSystemType: '',
-        gpuConfig: '',
-        gpuCoolingType: '',
-        gpuCount: '',
-      },
-    ]);
-  };
-
+  // 계산 엔진은 한 종류만 지원한다. 기존 다중 입력은 사용자가 직접 제거할 수 있게 둔다.
   const handleRemoveGpuSystem = (entryId: string) => {
     if (gpuSystemEntries.length <= 1) return;
     syncGpuSystems(gpuSystemEntries.filter((entry) => entry.id !== entryId));
@@ -298,22 +288,22 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             <span>시작 화면으로 돌아가기</span>
           </button>
 
-          <div className="flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap">
+          {!isTenant && <div className="flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap">
             <span className="font-bold text-[#2563EB]">1단계 서류 업로드</span>
             <span aria-hidden="true">/</span>
             <span className="text-slate-400">2단계 LLM 분석</span>
             <span aria-hidden="true">/</span>
             <span className="text-slate-400">3단계 비용 결과</span>
-          </div>
+          </div>}
         </div>
 
         {/* Page Title & Guidance Copy */}
         <div className="mb-8">
           <h1 className="text-2xl sm:text-3xl font-bold text-[#172033] tracking-tight text-balance">
-            분석할 데이터센터 서류와 요청 사항을 입력하세요
+            {isTenant ? 'GPU·데이터센터 이용 요금 견적' : '분석할 데이터센터 서류와 요청 사항을 입력하세요'}
           </h1>
           <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            여러 개의 PDF 자료를 함께 업로드하고 원하는 분석 기간·중점 비용 항목을 지정하면 AI가 조건에 맞춰 통합 분석합니다.
+            {isTenant ? '서류 없이 매월 1일 기준으로 이용 조건과 목표 마진율을 입력하세요.' : '여러 개의 PDF 자료를 함께 업로드하고 원하는 분석 기간·중점 비용 항목을 지정하면 AI가 조건에 맞춰 통합 분석합니다.'}
           </p>
         </div>
 
@@ -325,7 +315,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           </div>
         )}
 
-        {/* Hidden multi-file input */}
+        {!isTenant && <>
         <input
           ref={fileInputRef}
           type="file"
@@ -360,6 +350,8 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           onDrop={handleDrop}
         />
 
+        </>}
+
         {/* AIDC Infrastructure & Operation Specifications Card */}
         <AidcSpecsFormSection
           aidcSpecs={aidcSpecs}
@@ -375,13 +367,13 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           onToggleGpuCostSummary={() => setShowGpuCostSummary((v) => !v)}
           onUpdateSpec={updateSpec}
           onChangeAidcSpecs={onChangeAidcSpecs}
-          onAddGpuSystem={handleAddGpuSystem}
           onRemoveGpuSystem={handleRemoveGpuSystem}
           onUpdateGpuSystemType={handleUpdateGpuSystemType}
           onUpdateGpuSystemCount={handleUpdateGpuSystemCount}
         />
 
-        {/* Custom Analysis Request Section */}
+        {/* 입력이 바뀌면 이전 견적과 진행 중인 요청을 함께 폐기한다. */}
+        {isTenant ? <TenantQuote key={firebaseUid} uid={firebaseUid} specs={aidcSpecs} /> : <>
         <AnalysisRequestSection
           analysisRequest={analysisRequest}
           onChangeAnalysisRequest={onChangeAnalysisRequest}
@@ -391,6 +383,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
         {/* Security / Privacy Notice */}
         <UploadSecurityNotice />
 
+        </>}
         {/* Action Footer */}
         <div className="flex items-center justify-between gap-4">
           <button
@@ -401,10 +394,10 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             이전으로
           </button>
 
-          <button
+          {!isTenant && <button
             type="button"
             onClick={onStartAnalysis}
-            disabled={uploadedDocs.length === 0}
+            disabled={uploadedDocs.length === 0 || be1IntakeState.status === 'checking'}
             className={`flex items-center gap-2 px-8 py-3.5 text-sm font-semibold rounded-[12px] transition-all ${
               uploadedDocs.length > 0
                 ? 'bg-[#2563EB] text-white hover:bg-blue-700 shadow-xs cursor-pointer'
@@ -412,14 +405,91 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             }`}
           >
             <span>
-              {uploadedDocs.length > 0
+              {be1IntakeState.status === 'checking' ? '서류 확인 중…' : uploadedDocs.length > 0
                 ? `${uploadedDocs.length}건 서류 맞춤 분석 시작`
                 : '서류를 먼저 업로드하세요'}
             </span>
             <ArrowRight className="w-4 h-4" />
-          </button>
+          </button>}
         </div>
       </div>
     </div>
   );
 };
+
+
+function TenantQuote({ specs, uid }: { specs: AidcProjectSpecs; uid: string | null }) {
+  const [history, setHistory] = useState<QuoteHistory[]>([]);
+  const [revision, refresh] = useState(0);
+  const [historyError, setHistoryError] = useState('');
+  React.useEffect(() => {
+    if (!uid) return;
+    const controller = new AbortController();
+    listQuotes(uid, controller.signal).then(items => {
+      if (!controller.signal.aborted) { setHistory(items); setHistoryError(''); }
+    }).catch(() => {
+      if (!controller.signal.aborted) setHistoryError('저장된 견적 목록을 불러오지 못했습니다.');
+    });
+    return () => controller.abort();
+  }, [uid, revision]);
+  return <>
+    <QuoteForm key={JSON.stringify(specs)} specs={specs} uid={uid} saved={() => refresh(n => n + 1)} />
+    {historyError && <p role="alert">{historyError}</p>}
+    {uid && history.length > 0 && <details className="mb-6 bg-white rounded-xl p-5">
+      <summary className="cursor-pointer">최근 견적 이력 ({history.length})</summary>
+      {history.map(item => <article key={item.historyId} className="mt-3 border-t pt-3 text-sm">
+        <strong>{item.title}</strong> · {new Date(item.createdAt).toLocaleString('ko-KR')}
+        <p>{item.executiveSummary}</p>
+      </article>)}
+    </details>}
+  </>;
+}
+
+function QuoteForm({ specs, uid, saved }: { specs: AidcProjectSpecs; uid: string | null; saved: () => void }) {
+  const [quote, setQuote] = useState<Awaited<ReturnType<typeof requestTenantQuote>>['result']['usageQuote'] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  React.useEffect(() => () => pending.current?.abort(), []);
+
+  async function calculate() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError('');
+    setQuote(null);
+    try {
+      const response = await requestTenantQuote(specs, controller.signal, uid);
+      if (controller.signal.aborted) return;
+      setQuote(response.result.usageQuote);
+      if (uid) {
+        try {
+          await saveQuote(uid, response, controller.signal);
+          saved();
+        } catch {
+          if (!controller.signal.aborted) setError('견적은 계산했지만 이력 저장을 확인하지 못했습니다.');
+        }
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '견적 요청 실패');
+    } finally {
+      pending.current = null;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mb-6 rounded-xl bg-white p-6" aria-live="polite">
+      <button type="button" disabled={busy} onClick={calculate}
+        className="rounded-xl bg-blue-600 text-white px-5 py-3 disabled:opacity-50">
+        {busy ? '계산 중…' : '이용 요금 계산'}
+      </button>
+      {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
+      {quote && <dl className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {Object.entries({원가: quote.baseCost, 마진: quote.markup, 총액: quote.totalFee, 월평균: quote.averageMonthlyFee})
+          .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString('ko-KR')}원</dd></div>)}
+      </dl>}
+    </section>
+  );
+}
