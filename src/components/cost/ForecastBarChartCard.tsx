@@ -96,8 +96,8 @@ const ChartSubPlot: React.FC<ChartSubPlotProps> = ({
   periods,
   seriesRows,
   subsetTotalsRow,
-  yAxisUnit = 10_000_000_000,
-  minYAxisSteps = 3,
+  yAxisUnit = 5_000_000_000,
+  minYAxisSteps = 4,
   useAdaptiveAxis = false,
 }) => {
   const [hoveredPeriodKey, setHoveredPeriodKey] = useState<ForecastPeriodKey | null>(
@@ -138,7 +138,7 @@ const ChartSubPlot: React.FC<ChartSubPlotProps> = ({
       const adaptive = computeAdaptiveKoreanAxis(rawMaxPeriodTotal);
       return { safeAxisUnit: adaptive.unit, stepCount: adaptive.steps };
     }
-    const unit = yAxisUnit > 0 ? yAxisUnit : 10_000_000_000;
+    const unit = yAxisUnit > 0 ? yAxisUnit : 5_000_000_000;
     const minSteps = Math.max(1, minYAxisSteps);
     const steps =
       rawMaxPeriodTotal > 0
@@ -403,8 +403,8 @@ export const ForecastBarChartCard: React.FC<ForecastBarChartCardProps> = ({
   periods,
   rows,
   totalsRow,
-  yAxisUnit = 10_000_000_000,
-  minYAxisSteps = 3,
+  yAxisUnit = 5_000_000_000,
+  minYAxisSteps = 4,
   axisUnitLabel,
 }) => {
   const [filterMode, setFilterMode] = useState<ChartFilterMode>('all');
