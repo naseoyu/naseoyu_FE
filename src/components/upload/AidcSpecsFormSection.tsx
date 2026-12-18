@@ -48,7 +48,6 @@ interface AidcSpecsFormSectionProps {
     value: AidcProjectSpecs[K]
   ) => void;
   onChangeAidcSpecs: (specs: AidcProjectSpecs) => void;
-  onAddGpuSystem: () => void;
   onRemoveGpuSystem: (entryId: string) => void;
   onUpdateGpuSystemType: (entryId: string, val: string) => void;
   onUpdateGpuSystemCount: (entryId: string, rawCount: string) => void;
@@ -68,7 +67,6 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
   onToggleGpuCostSummary,
   onUpdateSpec,
   onChangeAidcSpecs,
-  onAddGpuSystem,
   onRemoveGpuSystem,
   onUpdateGpuSystemType,
   onUpdateGpuSystemCount,
@@ -272,7 +270,6 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
           gpuSystemEntries={gpuSystemEntries}
           showGpuCostSummary={showGpuCostSummary}
           onToggleGpuCostSummary={onToggleGpuCostSummary}
-          onAddGpuSystem={onAddGpuSystem}
           onRemoveGpuSystem={onRemoveGpuSystem}
           onUpdateGpuSystemType={onUpdateGpuSystemType}
           onUpdateGpuSystemCount={onUpdateGpuSystemCount}

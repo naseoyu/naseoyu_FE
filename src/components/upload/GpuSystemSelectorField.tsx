@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { GPU_SYSTEM_CATALOG_BY_ID } from '../../data/gpuSystemSpecsData';
 import type { AidcGpuSystemEntry, AidcProjectSpecs } from '../../types';
 
@@ -85,7 +85,6 @@ interface GpuSystemSelectorFieldProps {
   gpuSystemEntries: AidcGpuSystemEntry[];
   showGpuCostSummary: boolean;
   onToggleGpuCostSummary: () => void;
-  onAddGpuSystem: () => void;
   onRemoveGpuSystem: (entryId: string) => void;
   onUpdateGpuSystemType: (entryId: string, val: string) => void;
   onUpdateGpuSystemCount: (entryId: string, rawCount: string) => void;
@@ -98,7 +97,6 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
   gpuSystemEntries,
   showGpuCostSummary,
   onToggleGpuCostSummary,
-  onAddGpuSystem,
   onRemoveGpuSystem,
   onUpdateGpuSystemType,
   onUpdateGpuSystemCount,
@@ -114,16 +112,7 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
           >
             3. 사용하고자 하는 GPU System 종류를 선택하시오.
           </label>
-          <button
-            type="button"
-            onClick={onAddGpuSystem}
-            disabled={gpuSystemEntries.length >= 20}
-            title="GPU System 항목 추가"
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#2563EB] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-[7px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>추가</span>
-          </button>
+
         </div>
 
         <div className="space-y-3">
@@ -278,15 +267,7 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
             );
           })}
 
-          <button
-            type="button"
-            onClick={onAddGpuSystem}
-            disabled={gpuSystemEntries.length >= 20}
-            className="w-full py-2.5 px-4 rounded-[10px] border border-dashed border-blue-300 bg-blue-50/40 hover:bg-blue-50 hover:border-[#2563EB] text-xs font-semibold text-[#2563EB] flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Plus className="w-4 h-4" />
-            <span>GPU System 항목 추가</span>
-          </button>
+
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-slate-500 leading-relaxed">
