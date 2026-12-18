@@ -36,6 +36,15 @@ export interface CoreCostItem {
   }>;
 }
 
+export interface CostItemInspection {
+  itemNumber: number;
+  name: string;
+  existsInDocument?: boolean;
+  detectedValue?: string | number;
+  estimatedValue?: string | number;
+  includeEstimate?: boolean;
+}
+
 // Additional / Conditional Cost Items
 export interface ConditionalCostItem {
   id: string;
