@@ -181,7 +181,7 @@ export const PromptSidebar: React.FC<PromptSidebarProps> = ({
         }));
 
       // OpenAI 채팅은 BE(/v1/chat)에서 호출한다. API 키는 BE 의 be1/.env 에만 있다. 문서 원문은 보내지 않는다.
-      const res = await fetch('/api/chat', {
+      const res = await fetch('/v1/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
