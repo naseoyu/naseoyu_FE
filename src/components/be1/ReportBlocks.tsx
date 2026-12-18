@@ -1,12 +1,14 @@
 import React from 'react';
 
-export const ReportBlocks: React.FC<{ blocks: Array<{ id: string; text: string }> }> = ({
+export const ReportBlocks: React.FC<{ blocks: Array<{ id?: string; text?: string; block_id?: string; content?: string; title?: string }> }> = ({
   blocks,
 }) => (
   <div className="space-y-4">
-    {blocks.map((b) => (
-      <section key={b.id} className="p-4 rounded-[10px] border border-slate-200 bg-white">
-        {b.text.split('\n').map((line, i) => {
+    {blocks.map((b, index) => (
+      <section key={b.id ?? b.block_id ?? index} className="p-4 rounded-[10px] border border-slate-200 bg-white">
+        {b.title && <h4 className="font-bold">{b.title}</h4>}
+        {/* 이전 이력의 content 형식과 BE1의 text 형식을 모두 지원한다. */}
+        {(b.text ?? b.content ?? '본문이 없습니다.').split('\n').map((line, i) => {
           if (line.startsWith('## '))
             return (
               <h4 key={i} className="text-sm font-bold text-[#172033] mb-2">
