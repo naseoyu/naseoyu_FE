@@ -160,6 +160,23 @@ export interface CustomAnalysisResult {
   generatedAt?: string;
   modelUsed?: string;
   be1Report?: Be1AnalysisReport; // [BE1] 있으면 BE1 Agent 분석 결과
+  monthlyElectricity?: MonthlyElectricitySeries;
+}
+
+export interface MonthlyElectricityPoint {
+  monthKey: string;       // 정렬/중복 제거 키 (예: '2026-01', 'M-01')
+  label: string;          // 화면 표시 라벨 (예: '2026-01', '1월')
+  amountKrw: number;      // 원(KRW) 기준 금액
+  usageKwh?: number;      // 문서에 전력 사용량(kWh)이 있는 경우
+  sourceDocName: string;  // 참고한 업로드 서류명
+  rawValueText?: string;  // 원본 표기 문자열
+}
+
+export interface MonthlyElectricitySeries {
+  points: MonthlyElectricityPoint[];
+  sourceDocNames: string[];
+  unitDetected: '원' | '천원' | '만원' | '백만원' | '억원';
+  extractionMethod: 'be_result' | 'document_parse';
 }
 
 // Persistent Left-Sidebar LLM Chat Message

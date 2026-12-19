@@ -6,10 +6,13 @@ import {
   Layers,
 } from 'lucide-react';
 import {
+  Be1AnalysisReport,
   CustomAnalysisResult,
   ForecastPeriodKey,
   ForecastPeriodMeta,
   ForecastUnitMode,
+  MonthlyElectricitySeries,
+  UploadedDataCenterDoc,
 } from '../../types';
 import {
   DEFAULT_FORECAST_25_VALUES,
@@ -25,6 +28,8 @@ import {
 } from '../../data/costForecastData';
 import { ForecastTableCard } from './ForecastTableCard';
 import { ForecastBarChartCard } from './ForecastBarChartCard';
+import { DepreciationRatioPieChartCard } from './DepreciationRatioPieChartCard';
+import { MonthlyElectricityLineChartCard } from './MonthlyElectricityLineChartCard';
 
 const MATRIX_STORAGE_KEY = 'aidc_forecast_25_matrix_v1';
 const PERIODS_STORAGE_KEY = 'aidc_forecast_periods_v1';
@@ -57,11 +62,17 @@ function loadSavedPeriods(): ForecastPeriodMeta[] {
 
 interface CostForecastSectionProps {
   extractedForecast?: CustomAnalysisResult['forecast25Data'];
+  uploadedDocs?: UploadedDataCenterDoc[];
+  be1Report?: Be1AnalysisReport;
+  monthlyElectricity?: MonthlyElectricitySeries;
   syncKey?: string;
 }
 
 export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
   extractedForecast,
+  uploadedDocs = [],
+  be1Report,
+  monthlyElectricity,
   syncKey = 'default',
 }) => {
   const [matrix25, setMatrix25] = useState<Forecast25Matrix>(() =>
@@ -482,6 +493,14 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
         </div>
       </div>
 
+      {/* Depreciation (4 items) vs Remaining Items Ratio Pie Chart */}
+      <DepreciationRatioPieChartCard
+        rows25={rows25}
+        periods={periods}
+        unitMode={showAllUnitsTogether ? 'won' : unitMode}
+        includeGpuDepreciation={includeGpuDepreciation}
+      />
+
       {/* ===================================================================== */}
       {/* PART A: 25개 세부 항목 비용 전망 (표 + 막대그래프)                       */}
       {/* ===================================================================== */}
@@ -612,6 +631,15 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
           )}
         </div>
       )}
+
+      {/* Monthly Electricity Cost Line Chart (referenced from uploaded documents) */}
+      <MonthlyElectricityLineChartCard
+        uploadedDocs={uploadedDocs}
+        be1Report={be1Report}
+        initialSeries={monthlyElectricity}
+        unitMode={showAllUnitsTogether ? 'won' : unitMode}
+        syncKey={syncKey}
+      />
     </section>
   );
 };

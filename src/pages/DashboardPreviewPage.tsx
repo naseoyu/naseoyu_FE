@@ -163,6 +163,9 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
         {/* 25-Item & 12-Item Annual Cost Forecast Tables & Bar Charts (Won / Eok) */}
         <CostForecastSection
           extractedForecast={analysisResult?.forecast25Data}
+          uploadedDocs={uploadedDocs}
+          be1Report={analysisResult?.be1Report}
+          monthlyElectricity={analysisResult?.monthlyElectricity}
           syncKey={`${activeHistoryId ?? 'none'}-${analysisResult?.generatedAt ?? ''}`}
         />
 

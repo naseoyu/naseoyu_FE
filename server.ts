@@ -63,6 +63,71 @@ async function startServer() {
     res.json({ ok: true, backend: BE_API_BASE });
   });
 
+  // 업로드된 PDF 서류에서 월별 전기세(전력료) 데이터를 추출한다.
+  app.post('/api/documents/extract-monthly-electricity', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as { fileName?: unknown; base64Data?: unknown } | undefined;
+      const fileName =
+        typeof body?.fileName === 'string' && body.fileName.trim()
+          ? body.fileName.trim().slice(0, 300)
+          : 'uploaded.pdf';
+      const base64Data = typeof body?.base64Data === 'string' ? body.base64Data : '';
+
+      if (!base64Data) {
+        return res.status(400).json({ error: 'base64Data is required.' });
+      }
+      // Limit decoded PDF size (~18MB max)
+      if (base64Data.length > 25 * 1024 * 1024) {
+        return res.status(413).json({ error: 'PDF payload exceeds allowed limit.' });
+      }
+
+      const buffer = Buffer.from(base64Data, 'base64');
+      const uint8 = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+
+      const [{ extractTextItems }, { extractMonthlyElectricityFromText }] = await Promise.all([
+        import('unpdf'),
+        import('./src/utils/monthlyElectricityParser.ts'),
+      ]);
+
+      const { items } = await extractTextItems(uint8);
+      const allLines: string[] = [];
+
+      for (const pageItems of items) {
+        const sorted = [...pageItems]
+          .filter((it) => it.str && it.str.trim().length > 0)
+          .sort((a, b) => {
+            if (Math.abs(b.y - a.y) > 4) return b.y - a.y;
+            return a.x - b.x;
+          });
+
+        const rows: Array<{ y: number; cells: typeof sorted }> = [];
+        for (const item of sorted) {
+          const last = rows[rows.length - 1];
+          if (last && Math.abs(last.y - item.y) <= 4) {
+            last.cells.push(item);
+          } else {
+            rows.push({ y: item.y, cells: [item] });
+          }
+        }
+
+        for (const row of rows) {
+          row.cells.sort((a, b) => a.x - b.x);
+          const line = row.cells.map((c) => c.str.trim()).join('\t');
+          if (line.trim()) allLines.push(line);
+        }
+      }
+
+      const joined = allLines.join('\n');
+      const series = extractMonthlyElectricityFromText(joined, fileName);
+      return res.json({ series });
+    } catch (err) {
+      console.error('[PDF electricity extract] error:', err);
+      return res.status(422).json({
+        error: 'PDF에서 월별 전기세 텍스트를 추출하지 못했습니다.',
+      });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
