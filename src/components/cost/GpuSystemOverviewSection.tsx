@@ -4,8 +4,35 @@ import {
   GPU_SYSTEM_CATALOG,
   type GpuSystemSpecCatalogItem,
 } from '../../data/gpuSystemSpecsData';
+import { GPU_SYSTEM_EASY_DESCRIPTIONS } from '../../data/gpuSystemEasyDescriptions';
 
 type LineupFilter = 'all' | 'NVIDIA DGX' | 'OEM HGX';
+
+interface SpecFieldProps {
+  label: string;
+  value: string;
+  description?: string;
+  valueClassName?: string;
+  className?: string;
+}
+
+const SpecField: React.FC<SpecFieldProps> = ({
+  label,
+  value,
+  description,
+  valueClassName = 'font-semibold text-[#172033]',
+  className = '',
+}) => (
+  <div className={className}>
+    <span className="block text-[11px] text-slate-500">{label}</span>
+    <span className={`block leading-snug ${valueClassName}`}>{value}</span>
+    {description && (
+      <p className="mt-0.5 text-[11px] leading-snug text-slate-500 break-keep">
+        {description}
+      </p>
+    )}
+  </div>
+);
 
 export const GpuSystemOverviewSection: React.FC = () => {
   const [lineupFilter, setLineupFilter] = useState<LineupFilter>('all');
@@ -19,6 +46,8 @@ export const GpuSystemOverviewSection: React.FC = () => {
     filteredSystems.find((item) => item.id === selectedId) ??
     filteredSystems[0] ??
     GPU_SYSTEM_CATALOG[0];
+
+  const easyDescriptions = GPU_SYSTEM_EASY_DESCRIPTIONS[selectedSystem.id];
 
   const dgxCount = GPU_SYSTEM_CATALOG.filter((s) => s.lineup === 'NVIDIA DGX').length;
   const oemCount = GPU_SYSTEM_CATALOG.filter((s) => s.lineup === 'OEM HGX').length;
@@ -131,8 +160,15 @@ export const GpuSystemOverviewSection: React.FC = () => {
               {selectedSystem.lineup} {selectedSystem.generation}
             </h3>
             <div className="text-xs text-slate-600 leading-relaxed">
-              <span className="font-semibold text-slate-700 mr-1.5">주요 사양:</span>
-              <span>{selectedSystem.specification}</span>
+              <div>
+                <span className="font-semibold text-slate-700 mr-1.5">주요 사양:</span>
+                <span>{selectedSystem.specification}</span>
+              </div>
+              {easyDescriptions?.specification && (
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-500 break-keep">
+                  {easyDescriptions.specification}
+                </p>
+              )}
             </div>
           </div>
 
@@ -142,37 +178,37 @@ export const GpuSystemOverviewSection: React.FC = () => {
               <Cpu className="w-4 h-4 text-[#2563EB]" />
               <span>연산 구성 · 메모리 · CPU</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div>
-                <span className="block text-[11px] text-slate-500">시스템 단위</span>
-                <span className="font-semibold text-[#172033] tabular-nums">
-                  {selectedSystem.systemUnit}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">GPU 개수와 구성 단위</span>
-                <span className="font-semibold text-[#172033] tabular-nums">
-                  {selectedSystem.gpuConfigUnit}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">GPU 당 VRAM/총 VRAM</span>
-                <span className="font-semibold text-[#172033] tabular-nums">
-                  {selectedSystem.vramSpec}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">CPU 개수</span>
-                <span className="font-semibold text-[#172033] tabular-nums">
-                  {selectedSystem.cpuCount}개
-                </span>
-              </div>
-              <div className="sm:col-span-2">
-                <span className="block text-[11px] text-slate-500">시스템 RAM</span>
-                <span className="font-semibold text-[#172033] leading-snug">
-                  {selectedSystem.systemRam}
-                </span>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3.5 text-xs">
+              <SpecField
+                label="시스템 단위"
+                value={selectedSystem.systemUnit}
+                description={easyDescriptions?.systemUnit}
+                valueClassName="font-semibold text-[#172033] tabular-nums"
+              />
+              <SpecField
+                label="GPU 개수와 구성 단위"
+                value={selectedSystem.gpuConfigUnit}
+                description={easyDescriptions?.gpuConfigUnit}
+                valueClassName="font-semibold text-[#172033] tabular-nums"
+              />
+              <SpecField
+                label="GPU 당 VRAM/총 VRAM"
+                value={selectedSystem.vramSpec}
+                description={easyDescriptions?.vramSpec}
+                valueClassName="font-semibold text-[#172033] tabular-nums"
+              />
+              <SpecField
+                label="CPU 개수"
+                value={`${selectedSystem.cpuCount}개`}
+                description={easyDescriptions?.cpuCount}
+                valueClassName="font-semibold text-[#172033] tabular-nums"
+              />
+              <SpecField
+                className="sm:col-span-2"
+                label="시스템 RAM"
+                value={selectedSystem.systemRam}
+                description={easyDescriptions?.systemRam}
+              />
             </div>
           </div>
 
@@ -182,100 +218,98 @@ export const GpuSystemOverviewSection: React.FC = () => {
               <Zap className="w-4 h-4 text-[#2563EB]" />
               <span>GPU 간 연결 · 대역폭</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="sm:col-span-3">
-                <span className="block text-[11px] text-slate-500">GPU 간 연결 방식</span>
-                <span className="font-semibold text-[#172033]">
-                  {selectedSystem.gpuInterconnect}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">HBM Bandwidth (GPU 당)</span>
-                <span className="font-semibold text-[#172033] font-mono tabular-nums">
-                  {selectedSystem.hbmBandwidth}
-                </span>
-              </div>
-              <div className="sm:col-span-2">
-                <span className="block text-[11px] text-slate-500">NVLink (Scale-up)</span>
-                <span className="font-semibold text-[#172033] tabular-nums">
-                  {selectedSystem.nvlinkScaleUp}
-                </span>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-3.5 text-xs">
+              <SpecField
+                className="sm:col-span-3"
+                label="GPU 간 연결 방식"
+                value={selectedSystem.gpuInterconnect}
+                description={easyDescriptions?.gpuInterconnect}
+              />
+              <SpecField
+                label="HBM Bandwidth (GPU 당)"
+                value={selectedSystem.hbmBandwidth}
+                description={easyDescriptions?.hbmBandwidth}
+                valueClassName="font-semibold text-[#172033] font-mono tabular-nums"
+              />
+              <SpecField
+                className="sm:col-span-2"
+                label="NVLink (Scale-up)"
+                value={selectedSystem.nvlinkScaleUp}
+                description={easyDescriptions?.nvlinkScaleUp}
+                valueClassName="font-semibold text-[#172033] tabular-nums"
+              />
             </div>
           </div>
 
           {/* 3. Network & Storage Architecture (N: 스토리지 구조, O: 외부 NW, P: 클러스터 Network) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-4 rounded-[10px] bg-slate-50 border border-slate-200/80 space-y-2.5 text-xs">
+            <div className="p-4 rounded-[10px] bg-slate-50 border border-slate-200/80 space-y-3 text-xs">
               <div className="flex items-center gap-2 font-bold text-[#172033]">
                 <Network className="w-4 h-4 text-[#2563EB]" />
                 <span>네트워크 아키텍처</span>
               </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">외부 NW (Scale-out)</span>
-                <span className="font-semibold text-[#172033] leading-snug">
-                  {selectedSystem.externalNetwork}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">클러스터 Network</span>
-                <span className="font-semibold text-[#172033] leading-snug">
-                  {selectedSystem.clusterNetwork}
-                </span>
-              </div>
+              <SpecField
+                label="외부 NW (Scale-out)"
+                value={selectedSystem.externalNetwork}
+                description={easyDescriptions?.externalNetwork}
+              />
+              <SpecField
+                label="클러스터 Network"
+                value={selectedSystem.clusterNetwork}
+                description={easyDescriptions?.clusterNetwork}
+              />
             </div>
 
-            <div className="p-4 rounded-[10px] bg-slate-50 border border-slate-200/80 space-y-2.5 text-xs">
+            <div className="p-4 rounded-[10px] bg-slate-50 border border-slate-200/80 space-y-3 text-xs">
               <div className="flex items-center gap-2 font-bold text-[#172033]">
                 <HardDrive className="w-4 h-4 text-[#2563EB]" />
                 <span>스토리지 구조</span>
               </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">스토리지 구조</span>
-                <span className="font-semibold text-[#172033] leading-snug">
-                  {selectedSystem.storageArchitecture}
-                </span>
-              </div>
+              <SpecField
+                label="스토리지 구조"
+                value={selectedSystem.storageArchitecture}
+                description={easyDescriptions?.storageArchitecture}
+              />
             </div>
           </div>
 
           {/* 4. Power & Cooling (Q: GPU TDP, R: CPU TDP, S: 시스템 TDP, T: 시스템/랙 IT 전력, U: 권장 냉각 방식) */}
-          <div className="p-4 rounded-[10px] bg-slate-50 border border-slate-200/80 space-y-2.5 text-xs">
+          <div className="p-4 rounded-[10px] bg-slate-50 border border-slate-200/80 space-y-3 text-xs">
             <div className="flex items-center gap-2 font-bold text-[#172033]">
               <Box className="w-4 h-4 text-[#2563EB]" />
               <span>소비전력 (TDP) · IT 전력 · 냉각 방식</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <span className="block text-[11px] text-slate-500">GPU TDP</span>
-                <span className="font-semibold text-[#172033] tabular-nums">
-                  {selectedSystem.gpuTdp}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">CPU TDP</span>
-                <span className="font-semibold text-[#172033] tabular-nums">
-                  {selectedSystem.cpuTdp}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">시스템/랙 IT 전력</span>
-                <span className="font-semibold text-[#172033] font-mono tabular-nums">
-                  {selectedSystem.itPowerKw}
-                </span>
-              </div>
-              <div className="sm:col-span-2">
-                <span className="block text-[11px] text-slate-500">시스템 TDP</span>
-                <span className="font-semibold text-[#172033] leading-snug tabular-nums">
-                  {selectedSystem.systemTdp}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[11px] text-slate-500">권장 냉각 방식</span>
-                <span className="font-semibold text-[#172033] leading-snug">
-                  {selectedSystem.coolingType}
-                </span>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-3.5">
+              <SpecField
+                label="GPU TDP"
+                value={selectedSystem.gpuTdp}
+                description={easyDescriptions?.gpuTdp}
+                valueClassName="font-semibold text-[#172033] tabular-nums"
+              />
+              <SpecField
+                label="CPU TDP"
+                value={selectedSystem.cpuTdp}
+                description={easyDescriptions?.cpuTdp}
+                valueClassName="font-semibold text-[#172033] tabular-nums"
+              />
+              <SpecField
+                label="시스템/랙 IT 전력"
+                value={selectedSystem.itPowerKw}
+                description={easyDescriptions?.itPowerKw}
+                valueClassName="font-semibold text-[#172033] font-mono tabular-nums"
+              />
+              <SpecField
+                className="sm:col-span-2"
+                label="시스템 TDP"
+                value={selectedSystem.systemTdp}
+                description={easyDescriptions?.systemTdp}
+                valueClassName="font-semibold text-[#172033] tabular-nums"
+              />
+              <SpecField
+                label="권장 냉각 방식"
+                value={selectedSystem.coolingType}
+                description={easyDescriptions?.coolingType}
+              />
             </div>
           </div>
         </div>

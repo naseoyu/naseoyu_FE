@@ -2,6 +2,7 @@ import React from 'react';
 import { AuthUser, PresetSampleDoc } from '../types';
 import { CostCategoryTaxonomy } from '../components/cost/CostCategoryTaxonomy';
 import { GpuSystemOverviewSection } from '../components/cost/GpuSystemOverviewSection';
+import { GpuSpecGlossaryCard } from '../components/cost/GpuSpecGlossaryCard';
 import { LandingHeroSection } from '../components/landing/LandingHeroSection';
 import { SamplePresetsSection } from '../components/landing/SamplePresetsSection';
 import { LandingCtaSection } from '../components/landing/LandingCtaSection';
@@ -83,6 +84,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           <GpuSystemOverviewSection />
+          <GpuSpecGlossaryCard />
         </div>
       </section>
 
