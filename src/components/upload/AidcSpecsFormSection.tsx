@@ -582,8 +582,13 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
           </div>
 
           <div className="mt-3 rounded-[12px] border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-[11px] text-slate-600 leading-relaxed">
-            <div className="font-medium text-[#172033]">
-              ※ 현재 단가 기준(1 Gbps당 월 3,500,000원) 규모별 적합 환경 참고
+            <div className="space-y-0.5">
+              <div className="font-medium text-[#172033]">
+                1 Gbps당 월 3,500,000원 (시뮬레이션 가상치)
+              </div>
+              <div className="text-slate-500">
+                ※ 본 회선 단가는 시뮬레이션용 가정치이며, 실제 통신사 계약·견적과 다를 수 있습니다.
+              </div>
             </div>
 
             <div className="overflow-x-auto rounded-[8px] border border-slate-200 bg-white">
@@ -605,7 +610,7 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
                     <td className="py-2 px-3 font-semibold text-[#2563EB] whitespace-nowrap">
                       5 Gbps (기본값 추천)
                     </td>
-                    <td className="py-2 px-3 text-[#172033]">기본 산정 기준치</td>
+                    <td className="py-2 px-3 text-[#172033]">일반 서비스</td>
                   </tr>
                   <tr>
                     <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">

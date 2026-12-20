@@ -92,9 +92,10 @@ export const GpuSystemOverviewSection: React.FC = () => {
       </div>
 
       {/* Master-Detail Layout (Columns B ~ U) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:items-stretch">
         {/* Left: 12 GPU Systems Selector List */}
-        <div className="lg:col-span-5 space-y-2 max-h-[680px] overflow-y-auto pr-1">
+        <div className="lg:col-span-5 lg:relative">
+          <div className="space-y-2 max-h-[680px] lg:max-h-none lg:absolute lg:inset-0 overflow-y-auto pr-1">
           {filteredSystems.map((item) => {
             const isSelected = item.id === selectedSystem.id;
             return (
@@ -137,6 +138,7 @@ export const GpuSystemOverviewSection: React.FC = () => {
               </button>
             );
           })}
+          </div>
         </div>
 
         {/* Right: Selected GPU System Detailed Hardware Specifications (Columns B ~ U) */}
