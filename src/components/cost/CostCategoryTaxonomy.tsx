@@ -88,7 +88,7 @@ export const CostCategoryTaxonomy: React.FC<CostCategoryTaxonomyProps> = ({
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
               }`}
             >
-              {category} ({count})
+              {category === '인터넷 전용 회선비' ? '인터넷전용회선비' : category} ({count})
             </button>
           );
         })}
