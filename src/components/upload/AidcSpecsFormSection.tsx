@@ -1,8 +1,12 @@
 import React from 'react';
 import { Server } from 'lucide-react';
-import { GPU_SYSTEM_CATALOG_BY_ID } from '../../data/gpuSystemSpecsData';
+import {
+  GPU_SYSTEM_CATALOG_BY_ID,
+  STORAGE_CAPACITY_OPTIONS,
+  STORAGE_TIER_KEY_MAP,
+  resolveStoragePerGpuRequirement,
+} from '../../data/gpuSystemSpecsData';
 import type { AidcGpuSystemEntry, AidcProjectSpecs } from '../../types';
-import { GpuCostSummaryTable } from './GpuCostSummaryTable';
 import { GpuSystemSelectorField } from './GpuSystemSelectorField';
 
 const DURATION_YEAR_STEPS = [
@@ -12,21 +16,6 @@ const DURATION_YEAR_STEPS = [
   { years: 4, label: '4년', value: '4년 (48개월)' },
   { years: 5, label: '5년(60개월)', value: '5년 (60개월)' },
 ];
-
-const STORAGE_CAPACITY_OPTIONS = [
-  '최소형 PoC/추론중심 스토리지 필요량',
-  '표준형 권장 스토리지 필요량',
-  '대규모 학습량 스토리지 필요량',
-] as const;
-
-const STORAGE_PER_GPU_REQUIREMENTS: Record<string, string> = {
-  '최소형 PoC/추론중심 스토리지 필요량':
-    '공유 성능형 18 TiB; 오브젝트/백업 90 TiB; 읽기 목표 18-36 GB/s',
-  '표준형 권장 스토리지 필요량':
-    '공유 성능형 90 TiB; 오브젝트/백업 360 TiB; 읽기 목표 72-144 GB/s',
-  '대규모 학습량 스토리지 필요량':
-    '공유 성능형 270 TiB; 오브젝트/백업 360 TiB; 읽기 목표 270-360 GB/s',
-};
 
 const DIA_BANDWIDTH_PRESETS = ['10 Gbps', '100 Gbps', '400 Gbps'];
 const MARGIN_RATE_PRESETS = ['5', '10', '15', '20'];
@@ -41,8 +30,6 @@ interface AidcSpecsFormSectionProps {
   isDurationOverLimit: boolean;
   usageEndDate: string | null;
   sliderYears: number;
-  showGpuCostSummary: boolean;
-  onToggleGpuCostSummary: () => void;
   onUpdateSpec: <K extends keyof AidcProjectSpecs>(
     key: K,
     value: AidcProjectSpecs[K]
@@ -63,8 +50,6 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
   isDurationOverLimit,
   usageEndDate,
   sliderYears,
-  showGpuCostSummary,
-  onToggleGpuCostSummary,
   onUpdateSpec,
   onChangeAidcSpecs,
   onRemoveGpuSystem,
@@ -268,76 +253,63 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
           isOperator={isOperator}
           aidcSpecs={aidcSpecs}
           gpuSystemEntries={gpuSystemEntries}
-          showGpuCostSummary={showGpuCostSummary}
-          onToggleGpuCostSummary={onToggleGpuCostSummary}
           onRemoveGpuSystem={onRemoveGpuSystem}
           onUpdateGpuSystemType={onUpdateGpuSystemType}
           onUpdateGpuSystemCount={onUpdateGpuSystemCount}
           onChangeAidcSpecs={onChangeAidcSpecs}
         />
 
-        {showGpuCostSummary && <GpuCostSummaryTable />}
+        {/* 스토리지 산정 공식 및 출처 참고 */}
+        <div className="rounded-[12px] border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-[11px] text-slate-600 leading-relaxed">
+          <div className="space-y-0.5 font-medium text-[#172033]">
+            <p>※ 스토리지 산정 공식: 결과값 = GPU 개수 × 고정 계수 (세대·VRAM 무관 가상치)</p>
+            <p>※ 이중화·SW·3년 지원 포함 외부 스토리지 추정치 (내부 NVMe 제외)</p>
+          </div>
+
+          <div className="overflow-x-auto rounded-[8px] border border-slate-200 bg-white">
+            <table className="w-full text-left border-collapse text-[11px] tabular-nums">
+              <thead>
+                <tr className="bg-slate-100/80 border-b border-slate-200 text-[#172033]">
+                  <th className="py-2 px-3 font-bold whitespace-nowrap">스토리지 구분</th>
+                  <th className="py-2 px-3 font-bold whitespace-nowrap">공유 성능형 (GPU 1개당)</th>
+                  <th className="py-2 px-3 font-bold whitespace-nowrap">오브젝트/백업 (GPU 1개당)</th>
+                  <th className="py-2 px-3 font-bold whitespace-nowrap">읽기 목표 대역폭 (GPU 1개당)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70">
+                <tr>
+                  <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
+                    최소형 PoC / 추론중심
+                  </td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 0.25 TiB</td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 1.25 TiB</td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 0.25–0.5 GB/s</td>
+                </tr>
+                <tr>
+                  <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
+                    표준형
+                  </td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 1.25 TiB</td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 5 TiB</td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 1–2 GB/s</td>
+                </tr>
+                <tr>
+                  <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
+                    대규모 학습형
+                  </td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 3.75 TiB</td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 12.5 TiB</td>
+                  <td className="py-2 px-3 whitespace-nowrap">GPU 수 × 3.75–5 GB/s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
         {/* 4. Storage 구축 용량을 선택하시오. */}
         <div>
-          <label
-            htmlFor="aidc-storage-capacity"
-            className="block text-xs font-semibold text-[#172033] mb-2"
-          >
-            4. Storage 구축 용량을 선택하세요.
-          </label>
-          <select
-            id="aidc-storage-capacity"
-            value={
-              (STORAGE_CAPACITY_OPTIONS as readonly string[]).includes(aidcSpecs.storageCapacity)
-                ? aidcSpecs.storageCapacity
-                : ''
-            }
-            onChange={(e) => {
-              const val = e.target.value;
-              onChangeAidcSpecs({
-                ...aidcSpecs,
-                storageCapacity: val,
-                storagePerGpuRequirement: STORAGE_PER_GPU_REQUIREMENTS[val] ?? '',
-              });
-            }}
-            className="w-full px-3.5 py-2.5 text-sm text-[#172033] bg-slate-50 border border-slate-200 rounded-[10px] focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
-          >
-            <option value="">Storage 구축 용량을 선택하세요</option>
-            {STORAGE_CAPACITY_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-
-          <div className="mt-3">
-            <span className="block text-xs font-semibold text-[#172033] mb-1.5">
-              GPU System 1개당 Storage 필요량
-            </span>
-            <div
-              aria-live="polite"
-              className={`w-full px-3.5 py-2.5 text-xs rounded-[10px] border transition-colors leading-relaxed ${
-                STORAGE_PER_GPU_REQUIREMENTS[aidcSpecs.storageCapacity]
-                  ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
-                  : 'bg-slate-50 border-slate-200 text-slate-400'
-              }`}
-            >
-              {STORAGE_PER_GPU_REQUIREMENTS[aidcSpecs.storageCapacity] ??
-                'Storage 구축 용량을 선택하면 GPU System 1개당 필요량이 표시됩니다.'}
-            </div>
-          </div>
-
           {(() => {
-            const tierKey: 'poc' | 'standard' | 'large' | null =
-              aidcSpecs.storageCapacity === '최소형 PoC/추론중심 스토리지 필요량'
-                ? 'poc'
-                : aidcSpecs.storageCapacity === '표준형 권장 스토리지 필요량'
-                  ? 'standard'
-                  : aidcSpecs.storageCapacity === '대규모 학습형 스토리지 필요량'
-                    ? 'large'
-                    : null;
-
+            const tierKey = STORAGE_TIER_KEY_MAP[aidcSpecs.storageCapacity];
             const selectedIds = isOperator
               ? Array.from(
                   new Set(
@@ -350,56 +322,226 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
                 ? [aidcSpecs.gpuSystemType]
                 : [];
 
-            if (tierKey && selectedIds.length > 0) {
-              return (
-                <div className="mt-2.5 px-3.5 py-2.5 rounded-[10px] bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-                  <span className="font-semibold text-[#172033]">
-                    선택 기준 스토리지 구매가 (1단위당):
-                  </span>
+            const handleStorageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+              const val = e.target.value;
+              const primaryGpuType = isOperator
+                ? (gpuSystemEntries.find((g) => GPU_SYSTEM_CATALOG_BY_ID[g.gpuSystemType])?.gpuSystemType ?? '')
+                : aidcSpecs.gpuSystemType;
+              onChangeAidcSpecs({
+                ...aidcSpecs,
+                storageCapacity: val,
+                storagePerGpuRequirement: resolveStoragePerGpuRequirement(
+                  primaryGpuType,
+                  val
+                ),
+              });
+            };
+
+            const selectElement = (
+              <select
+                id="aidc-storage-capacity"
+                value={
+                  (STORAGE_CAPACITY_OPTIONS as readonly string[]).includes(aidcSpecs.storageCapacity)
+                    ? aidcSpecs.storageCapacity
+                    : ''
+                }
+                onChange={handleStorageChange}
+                className="w-full min-h-[42px] px-3.5 py-2.5 text-sm text-[#172033] bg-slate-50 border border-slate-200 rounded-[10px] focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
+              >
+                <option value="">Storage 구축 용량을 선택하세요</option>
+                {STORAGE_CAPACITY_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            );
+
+            const parseRequirementValues = (raw: string) => {
+              const sharedMatch = raw.match(/공유 성능형\s+([^;]+)/);
+              const objectMatch = raw.match(/오브젝트\/백업\s+([^;]+)/);
+              const readMatch = raw.match(/읽기 목표\s+([^;(]+)/);
+              return {
+                shared: sharedMatch?.[1]?.trim() ?? '-',
+                object: objectMatch?.[1]?.trim() ?? '-',
+                read: readMatch?.[1]?.trim() ?? '-',
+              };
+            };
+
+            const renderRequirementLine = (
+              values: { shared: string; object: string; read: string } | null,
+              prefix?: string
+            ) => (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {prefix && (
+                  <strong className="text-[#172033] mr-0.5">{prefix}:</strong>
+                )}
+                <span>
+                  <span className="text-slate-600">공유 성능형</span>{' '}
+                  <strong
+                    className={
+                      values
+                        ? 'text-[#2563EB] font-semibold tabular-nums'
+                        : 'text-slate-400 font-normal'
+                    }
+                  >
+                    {values ? values.shared : '-'}
+                  </strong>
+                </span>
+                <span className="text-slate-300" aria-hidden="true">|</span>
+                <span>
+                  <span className="text-slate-600">오브젝트/백업</span>{' '}
+                  <strong
+                    className={
+                      values
+                        ? 'text-[#2563EB] font-semibold tabular-nums'
+                        : 'text-slate-400 font-normal'
+                    }
+                  >
+                    {values ? values.object : '-'}
+                  </strong>
+                </span>
+                <span className="text-slate-300" aria-hidden="true">|</span>
+                <span>
+                  <span className="text-slate-600">읽기 목표</span>{' '}
+                  <strong
+                    className={
+                      values
+                        ? 'text-[#2563EB] font-semibold tabular-nums'
+                        : 'text-slate-400 font-normal'
+                    }
+                  >
+                    {values ? values.read : '-'}
+                  </strong>
+                </span>
+              </div>
+            );
+
+            const hasMatchedRequirement = Boolean(tierKey && selectedIds.length > 0);
+            const requirementContent =
+              hasMatchedRequirement && tierKey ? (
+                <div className="space-y-1 w-full">
                   {selectedIds.map((id) => {
                     const item = GPU_SYSTEM_CATALOG_BY_ID[id];
                     if (!item) return null;
                     return (
-                      <span key={id}>
-                        {selectedIds.length > 1 ? `${item.lineup} ${item.generation}: ` : ''}
-                        <strong className="font-mono text-[#2563EB]">
-                          {item.storagePricesUsd[tierKey]}
-                        </strong>
-                      </span>
+                      <React.Fragment key={id}>
+                        {renderRequirementLine(
+                          parseRequirementValues(item.storageRequirements[tierKey]),
+                          selectedIds.length > 1
+                            ? `${item.lineup} ${item.generation}`
+                            : undefined
+                        )}
+                      </React.Fragment>
                     );
                   })}
+                </div>
+              ) : (
+                renderRequirementLine(null)
+              );
+
+            if (!isOperator) {
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-[minmax(280px,300px)_minmax(0,1fr)] gap-3 items-stretch">
+                  <div className="flex flex-col">
+                    <label
+                      htmlFor="aidc-storage-capacity"
+                      className="block text-xs font-semibold text-[#172033] mb-2"
+                    >
+                      4. Storage 구축 용량을 선택하세요.
+                    </label>
+                    {selectElement}
+                  </div>
+
+                  <div className="min-w-0 flex flex-col">
+                    <span className="block text-xs font-semibold text-[#172033] mb-2">
+                      GPU System 1개당 Storage 필요량
+                    </span>
+                    <div
+                      aria-live="polite"
+                      className={`w-full flex-1 min-h-[42px] px-3.5 py-2.5 text-xs rounded-[10px] border transition-colors flex items-center leading-snug break-keep ${
+                        hasMatchedRequirement
+                          ? 'bg-blue-50/60 border-blue-200 text-[#172033]'
+                          : 'bg-slate-50 border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {requirementContent}
+                    </div>
+                  </div>
                 </div>
               );
             }
 
-            if (!tierKey && selectedIds.length > 0) {
-              const primaryItem = GPU_SYSTEM_CATALOG_BY_ID[selectedIds[0]];
-              if (primaryItem) {
-                return (
-                  <div className="mt-2.5 px-3.5 py-2.5 rounded-[10px] bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-                    <span className="font-semibold text-[#172033]">
-                      {primaryItem.lineup} {primaryItem.generation} 기준 스토리지 구매가 (1단위당):
-                    </span>
-                    <span>
-                      최소형 PoC <strong className="font-mono text-[#172033]">{primaryItem.storagePricesUsd.poc}</strong>
-                    </span>
-                    <span className="text-slate-300" aria-hidden="true">|</span>
-                    <span>
-                      표준형 권장 <strong className="font-mono text-[#172033]">{primaryItem.storagePricesUsd.standard}</strong>
-                    </span>
-                    <span className="text-slate-300" aria-hidden="true">|</span>
-                    <span>
-                      대규모 학습형 <strong className="font-mono text-[#172033]">{primaryItem.storagePricesUsd.large}</strong>
-                    </span>
-                  </div>
-                );
-              }
-            }
+            const hasMatchedPrice = hasMatchedRequirement;
+            const priceBoxContent = hasMatchedPrice && tierKey ? (
+              <div className="space-y-1">
+                {selectedIds.map((id) => {
+                  const item = GPU_SYSTEM_CATALOG_BY_ID[id];
+                  if (!item) return null;
+                  return (
+                    <div key={id}>
+                      {selectedIds.length > 1 && (
+                        <strong className="mr-1.5 text-[#172033]">
+                          {item.lineup} {item.generation}:
+                        </strong>
+                      )}
+                      <strong className="font-mono text-[#2563EB]">
+                        {item.storagePricesUsd[tierKey]}
+                      </strong>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : tierKey ? (
+              'GPU 선택 시 표시'
+            ) : (
+              '구축 용량 선택 시 표시'
+            );
 
             return (
-              <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
-                ※ 스토리지 구축 단계(최소형 PoC/추론중심 · 표준형 권장 · 대규모 학습형)별 필요량 및 선택한 GPU System 기준 단위당 스토리지 구매가(USD)가 함께 반영됩니다.
-              </p>
+              <>
+                <label
+                  htmlFor="aidc-storage-capacity"
+                  className="block text-xs font-semibold text-[#172033] mb-2"
+                >
+                  4. Storage 구축 용량을 선택하세요.
+                </label>
+                {selectElement}
+
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(160px,180px)] gap-3 items-stretch">
+                  <div className="min-w-0 flex flex-col">
+                    <span className="block text-xs font-semibold text-[#172033] mb-1.5">
+                      GPU System 1개당 Storage 필요량
+                    </span>
+                    <div
+                      aria-live="polite"
+                      className={`w-full flex-1 min-h-[42px] px-3.5 py-2.5 text-xs rounded-[10px] border transition-colors flex items-center leading-snug break-keep ${
+                        hasMatchedRequirement
+                          ? 'bg-blue-50/60 border-blue-200 text-[#172033]'
+                          : 'bg-slate-50 border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {requirementContent}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex flex-col">
+                    <span className="block text-xs font-semibold text-[#172033] mb-1.5">
+                      Storage 구매가
+                    </span>
+                    <div
+                      aria-live="polite"
+                      className={`w-full flex-1 min-h-[42px] px-3.5 py-2.5 text-xs rounded-[10px] border transition-colors flex items-center leading-snug whitespace-nowrap ${
+                        hasMatchedPrice
+                          ? 'bg-blue-50/60 border-blue-200 text-[#172033] font-medium tabular-nums'
+                          : 'bg-slate-50 border-slate-200 text-slate-400'
+                      }`}
+                    >
+                      {priceBoxContent}
+                    </div>
+                  </div>
+                </div>
+              </>
             );
           })()}
         </div>

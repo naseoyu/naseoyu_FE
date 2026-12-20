@@ -75,10 +75,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Supported GPU System Architecture
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#172033] tracking-tight">
-              지원 GPU 시스템 14종 표준 하드웨어 사양
+              지원 GPU 시스템 12종 표준 하드웨어 사양
             </h2>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              NVIDIA DGX 및 OEM HGX 14종 시스템의 연산 구성, VRAM, NVLink 대역폭, 네트워크, 스토리지 구조, 물리 규격 및 TDP 사양을 비교 확인할 수 있습니다.
+              NVIDIA DGX 및 OEM HGX 12종 시스템의 주요 사양, 연산 구성, VRAM, HBM·NVLink 대역폭, 네트워크, 스토리지 구조, TDP, 시스템/랙 IT 전력 및 권장 냉각 방식을 비교 확인할 수 있습니다.
             </p>
           </div>
 

@@ -24,6 +24,7 @@ import {
 } from '../utils/uploadHelpers';
 import { DocumentUploadSection } from '../components/upload/DocumentUploadSection';
 import { GPU_SYSTEM_SPECS } from '../components/upload/GpuSystemSelectorField';
+import { resolveStoragePerGpuRequirement } from '../data/gpuSystemSpecsData';
 import { AidcSpecsFormSection } from '../components/upload/AidcSpecsFormSection';
 import { AnalysisRequestSection } from '../components/upload/AnalysisRequestSection';
 import { UploadSecurityNotice } from '../components/upload/UploadSecurityNotice';
@@ -91,7 +92,6 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   const [_isReadingLocalFiles, setIsReadingLocalFiles] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingDocTitle, setPendingDocTitle] = useState<string>('');
-  const [showGpuCostSummary, setShowGpuCostSummary] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const updateSpec = <K extends keyof AidcProjectSpecs>(
@@ -125,13 +125,18 @@ export const UploadPage: React.FC<UploadPageProps> = ({
     const primary =
       nextEntries.find((entry) => entry.gpuSystemType || entry.gpuCount) ??
       nextEntries[0];
+    const primaryGpuType = primary?.gpuSystemType ?? '';
     onChangeAidcSpecs({
       ...aidcSpecs,
       gpuSystems: nextEntries,
-      gpuSystemType: primary?.gpuSystemType ?? '',
+      gpuSystemType: primaryGpuType,
       gpuConfig: primary?.gpuConfig ?? '',
       gpuCoolingType: primary?.gpuCoolingType ?? '',
       gpuCount: primary?.gpuCount ?? '',
+      storagePerGpuRequirement: resolveStoragePerGpuRequirement(
+        primaryGpuType,
+        aidcSpecs.storageCapacity
+      ),
     });
   };
 
@@ -363,8 +368,6 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           isDurationOverLimit={isDurationOverLimit}
           usageEndDate={usageEndDate}
           sliderYears={sliderYears}
-          showGpuCostSummary={showGpuCostSummary}
-          onToggleGpuCostSummary={() => setShowGpuCostSummary((v) => !v)}
           onUpdateSpec={updateSpec}
           onChangeAidcSpecs={onChangeAidcSpecs}
           onRemoveGpuSystem={handleRemoveGpuSystem}
