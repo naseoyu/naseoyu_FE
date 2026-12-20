@@ -115,6 +115,20 @@ export const EstimateReviewSection: React.FC<EstimateReviewSectionProps> = ({
         )}
       </section>
 
+      {preview.gpu_depreciation && <section className="space-y-2 rounded-[10px] border border-slate-200 p-4">
+        <h3 className="text-xs font-bold text-[#172033]">GPU 관련 설비 감가상각 전망 (모델 추정)</h3>
+        <p className="text-xs text-slate-600">감가상각 {preview.gpu_depreciation.years}년 · 분석 {preview.gpu_depreciation.analysis_months}개월</p>
+        <dl className="grid grid-cols-2 gap-3 text-xs">
+          {([
+            ['초기 투자비', formatWon(preview.gpu_depreciation.capex_krw)],
+            ['월 감가상각비', formatWon(preview.gpu_depreciation.monthly_krw)],
+            ['누적 감가상각비', formatWon(preview.gpu_depreciation.accumulated_krw)],
+            ['미상각 장부가액', formatWon(preview.gpu_depreciation.remaining_book_value_krw)],
+            ['잔여 감가상각 기간', preview.gpu_depreciation.remaining_months + '개월'],
+          ]).map(([name, value]) => <div key={name}><dt className="text-slate-500">{name}</dt><dd className="font-semibold text-[#172033]">{value}</dd></div>)}
+        </dl>
+        <p className="text-[11px] text-slate-500">GPU·스토리지·AI 네트워크 기준 추정치. 부채나 추가 청구액이 아니며 총비용에 중복 합산하지 않습니다.</p>
+      </section>}
       {/* 2. 누락값 선택 */}
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">

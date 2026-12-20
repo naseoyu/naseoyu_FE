@@ -99,6 +99,7 @@ export interface AidcGpuSystemEntry {
 export interface AidcProjectSpecs {
   commencementDate: string; // 1. AIDC 사용 시점, GPU서버 가동 시점(Commencement date)
   usageDuration: string;    // 2. AIDC 사용 기간
+  gpuDepreciationYears?: 3 | 4 | 5; // 구축자 전용, 기본 5년
   usageEndDate?: string;    // AIDC 사용 기간 종료일 (YYYY-MM-DD)
   gpuSystemType: string;    // 3. 사용하고자 하는 GPU System 종류를 선택하시오.
   gpuConfig?: string;       // GPU 구성

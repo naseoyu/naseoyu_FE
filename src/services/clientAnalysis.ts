@@ -51,6 +51,7 @@ export interface Be1Preview {
   analysis_readiness: { actual_value_count: number; blocking_reasons: string[]; can_analyze: boolean };
   warnings: string[];
   assumptions: string[];
+  gpu_depreciation?: { years: number; analysis_months: number; capex_krw: number; monthly_krw: number; accumulated_krw: number; remaining_months: number; remaining_book_value_krw: number } | null;
   selection_rule: string;
 }
 
@@ -95,23 +96,24 @@ function base64ToBlob(b64: string): Blob {
   return new Blob([bytes]);
 }
 
-// FE 목록은 Vera Rubin 두 모델을 제외해 OEM 번호가 BE1 기준보다 2 작다.
+// FE와 BE의 최종 GPU 번호는 동일하다. 예전 이력의 OEM 문자열만 이름으로 정규화한다.
 function modelId(id: string) {
-  const oem = ['H100', 'H200', 'GB200', 'GB300', 'GB200 NVL72', 'GB300 NVL72'];
-  const name = id?.split('_OEM HGX ')[1];
-  const index = oem.indexOf(name);
-  return index < 0 ? id : (index + 9) + '_OEM HGX ' + name;
+  if (!id || GPU_SYSTEM_CATALOG_BY_ID[id]) return id;
+  const legacy = id.match(/^(\d+)_OEM HGX (.+)$/);
+  if (!legacy) return id;
+  const current = (Number(legacy[1]) - 2) + '_OEM HGX ' + legacy[2];
+  return GPU_SYSTEM_CATALOG_BY_ID[current] ? current : id;
 }
 
 function validateRows(specs: AidcProjectSpecs) {
   const rows = specs.gpuSystems ?? [];
   if (rows.length <= 1) return;
-  const cooling = rows.map(row => GPU_SYSTEM_CATALOG_BY_ID[row.gpuSystemType]?.coolingType);
+  const cooling = rows.map(row => GPU_SYSTEM_CATALOG_BY_ID[modelId(row.gpuSystemType)]?.coolingType);
   if (new Set(cooling.filter(Boolean)).size > 1) {
     throw new Error('공랭과 액체냉각은 따로 분석하세요.');
   }
   if (rows.some(row => !row.gpuSystemType || !/^[1-9][0-9]{0,8}$/.test(row.gpuCount ?? '')) ||
-      new Set(rows.map(row => row.gpuSystemType)).size !== rows.length) {
+      new Set(rows.map(row => modelId(row.gpuSystemType))).size !== rows.length) {
     throw new Error('모든 GPU System의 종류와 양의 정수 수량을 입력하거나 빈 행을 삭제하세요.');
   }
 }
@@ -129,6 +131,7 @@ export function specsPayload(specs: AidcProjectSpecs, datacenterName?: string) {
     datacenterName: datacenterName || undefined,
     commencementDate: specs.commencementDate || undefined,
     usageDuration: specs.usageDuration || undefined,
+    gpuDepreciationYears: specs.gpuDepreciationYears ?? 5,
     gpuSystemType: modelId(specs.gpuSystemType) || undefined,
     gpuCount: specs.gpuCount || undefined,
     gpuSystems: gpuSystemsPayload.length > 0 ? gpuSystemsPayload : undefined,

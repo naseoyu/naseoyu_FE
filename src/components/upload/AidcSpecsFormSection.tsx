@@ -81,7 +81,7 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
           <div className="mt-2.5 inline-flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 rounded-[8px] bg-slate-50 border border-slate-200 text-[11px] text-slate-600 tabular-nums">
             <span className="font-semibold text-[#172033]">기본 산정 반영 기준:</span>
             <span>
-              달러 환율 <strong className="font-mono text-[#172033]">1300 USD</strong>
+              달러 환율 <strong className="font-mono text-[#172033]">1,300원/USD</strong>
             </span>
             <span className="text-slate-300" aria-hidden="true">|</span>
             <span>
@@ -93,13 +93,22 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
             </span>
             <span className="text-slate-300" aria-hidden="true">|</span>
             <span>
-              물가인상률 <strong className="font-mono text-[#172033]">3%</strong>
+              물가인상률 <strong className="font-mono text-[#172033]">3%</strong> (보험료·세금 0%)
             </span>
           </div>
         </div>
       </div>
 
       <div className="flex flex-col gap-6">
+        {isOperator && <div>
+          <label htmlFor="gpu-depreciation-years" className="block text-xs font-semibold text-[#172033] mb-2">GPU 관련 설비 감가상각 기간</label>
+          <select id="gpu-depreciation-years" className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-[10px]"
+            value={aidcSpecs.gpuDepreciationYears ?? 5}
+            onChange={e => onUpdateSpec('gpuDepreciationYears', Number(e.target.value) as 3 | 4 | 5)}>
+            {[3, 4, 5].map(y => <option key={y} value={y}>{y}년{y === 5 ? ' (기본)' : ''}</option>)}
+          </select>
+          <p className="mt-2 text-xs text-slate-500">GPU·스토리지·AI 네트워크 설비에 적용됩니다. 분석 기간과 별개입니다.</p>
+        </div>}
         {/* 1. AIDC 사용 시점, GPU서버 가동 시점(Commencement date) */}
         <div>
           <label
