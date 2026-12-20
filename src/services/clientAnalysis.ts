@@ -318,6 +318,10 @@ export type UsageQuote = {
 
 // 회원은 Firebase ID 토큰을 사용한다. 직접 비회원으로 시작한 경우만 임시 견적 토큰을 발급한다.
 export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortSignal, uid: string | null){
+  // 이전 버전의 복수 모델 입력을 임의로 잘라서 견적을 내지 않는다.
+  if ((specs.gpuSystems?.length ?? 0) > 1) {
+    throw new Error('이용 요금 견적은 GPU System 한 종류만 남긴 후 계산하세요.');
+  }
   validateRows(specs);
   const { commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth, marginRate } = specs;
   const gpuSystemType = modelId(specs.gpuSystemType);
