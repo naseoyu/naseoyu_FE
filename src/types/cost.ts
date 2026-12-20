@@ -86,7 +86,7 @@ export interface UploadedDataCenterDoc {
 export type AnalysisTimeframe = 'all' | '1y' | '3y' | '5y';
 export type AnalysisFocusArea = 'all' | 'power' | 'depreciation' | 'opex_only' | 'maintenance';
 
-// Individual GPU System entry (operators can configure multiple GPU System entries)
+// Individual GPU System entry (one row per distinct model)
 export interface AidcGpuSystemEntry {
   id: string;
   gpuSystemType: string;
@@ -107,7 +107,7 @@ export interface AidcProjectSpecs {
   storagePerGpuRequirement?: string; // GPU System 1개당 Storage 필요량
   diaBandwidth: string;     // 5. 사용하고자 하는 인터넷전용회선(DIA) Bandwidth 를 입력하시오.
   gpuCount?: string;        // [BE1] GPU System 개수 (기준 Excel 모델 ●Input_Output!C55)
-  gpuSystems?: AidcGpuSystemEntry[]; // 구축·운영자용 복수 GPU System 입력 목록
+  gpuSystems?: AidcGpuSystemEntry[]; // 운영자·이용자 공통 복수 GPU System 입력 목록
   marginRate?: string;      // 6. GPU·센터 이용자용 마진율(%)
 }
 
