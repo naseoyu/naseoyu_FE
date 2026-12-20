@@ -35,6 +35,7 @@ interface AidcSpecsFormSectionProps {
     value: AidcProjectSpecs[K]
   ) => void;
   onChangeAidcSpecs: (specs: AidcProjectSpecs) => void;
+  onAddGpuSystem: () => void;
   onRemoveGpuSystem: (entryId: string) => void;
   onUpdateGpuSystemType: (entryId: string, val: string) => void;
   onUpdateGpuSystemCount: (entryId: string, rawCount: string) => void;
@@ -52,6 +53,7 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
   sliderYears,
   onUpdateSpec,
   onChangeAidcSpecs,
+  onAddGpuSystem,
   onRemoveGpuSystem,
   onUpdateGpuSystemType,
   onUpdateGpuSystemCount,
@@ -253,6 +255,7 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
           isOperator={isOperator}
           aidcSpecs={aidcSpecs}
           gpuSystemEntries={gpuSystemEntries}
+          onAddGpuSystem={onAddGpuSystem}
           onRemoveGpuSystem={onRemoveGpuSystem}
           onUpdateGpuSystemType={onUpdateGpuSystemType}
           onUpdateGpuSystemCount={onUpdateGpuSystemCount}
@@ -310,17 +313,9 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
         <div>
           {(() => {
             const tierKey = STORAGE_TIER_KEY_MAP[aidcSpecs.storageCapacity];
-            const selectedIds = isOperator
-              ? Array.from(
-                  new Set(
-                    gpuSystemEntries
-                      .map((g) => g.gpuSystemType)
-                      .filter((t) => Boolean(GPU_SYSTEM_CATALOG_BY_ID[t]))
-                  )
-                )
-              : GPU_SYSTEM_CATALOG_BY_ID[aidcSpecs.gpuSystemType]
-                ? [aidcSpecs.gpuSystemType]
-                : [];
+            const selectedIds = Array.from(new Set(gpuSystemEntries
+              .map(g => g.gpuSystemType)
+              .filter(id => Boolean(GPU_SYSTEM_CATALOG_BY_ID[id]))));
 
             const handleStorageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
               const val = e.target.value;

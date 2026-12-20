@@ -2,7 +2,6 @@ import React from 'react';
 import { Trash2 } from 'lucide-react';
 import {
   GPU_SYSTEM_CATALOG_BY_ID,
-  resolveStoragePerGpuRequirement,
 } from '../../data/gpuSystemSpecsData';
 import type { AidcGpuSystemEntry, AidcProjectSpecs } from '../../types';
 
@@ -76,6 +75,7 @@ interface GpuSystemSelectorFieldProps {
   isOperator: boolean;
   aidcSpecs: AidcProjectSpecs;
   gpuSystemEntries: AidcGpuSystemEntry[];
+  onAddGpuSystem: () => void;
   onRemoveGpuSystem: (entryId: string) => void;
   onUpdateGpuSystemType: (entryId: string, val: string) => void;
   onUpdateGpuSystemCount: (entryId: string, rawCount: string) => void;
@@ -179,30 +179,41 @@ const GpuSpecSummaryBox: React.FC<{
 
 export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
   isOperator,
-  aidcSpecs,
   gpuSystemEntries,
+  onAddGpuSystem,
   onRemoveGpuSystem,
   onUpdateGpuSystemType,
   onUpdateGpuSystemCount,
-  onChangeAidcSpecs,
 }) => {
-  if (isOperator) {
+    const selected = gpuSystemEntries.filter(row => row.gpuSystemType);
+    const cooling = GPU_SYSTEM_CATALOG_BY_ID[selected[0]?.gpuSystemType]?.coolingType;
+    const capacity = GPU_SYSTEM_OPTIONS.filter(opt =>
+      !cooling || GPU_SYSTEM_CATALOG_BY_ID[opt]?.coolingType === cooling
+    ).length;
     return (
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <label
-            htmlFor={`aidc-gpu-system-${gpuSystemEntries[0]?.id ?? '0'}`}
+            htmlFor={!isOperator ? 'aidc-gpu-system' : `aidc-gpu-system-${gpuSystemEntries[0]?.id ?? '0'}`}
             className="block text-xs font-semibold text-[#172033]"
           >
             3. 사용하고자 하는 GPU System 종류를 선택하시오.
           </label>
-
+          <button type="button" onClick={onAddGpuSystem}
+            disabled={gpuSystemEntries.length >= capacity || selected.length < gpuSystemEntries.length}
+            className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40">
+            + GPU System 추가
+          </button>
         </div>
+        {gpuSystemEntries.length > 1 && <p className="mb-3 text-xs text-slate-600">
+          같은 모델은 수량으로 합산하세요. 기간·스토리지 등급·회선은 한 센터에서 공유합니다.
+          냉각 방식이 같은 모델만 함께 선택할 수 있습니다. 공랭과 액체냉각은 따로 분석하세요.
+        </p>}
 
         <div className="space-y-3">
           {gpuSystemEntries.map((entry, idx) => {
-            const selectId = `aidc-gpu-system-${entry.id}`;
-            const countId = `aidc-gpu-count-${entry.id}`;
+            const selectId = !isOperator && idx === 0 ? 'aidc-gpu-system' : `aidc-gpu-system-${entry.id}`;
+            const countId = !isOperator && idx === 0 ? 'aidc-gpu-count' : `aidc-gpu-count-${entry.id}`;
 
             return (
               <div
@@ -250,7 +261,12 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
                       >
                         <option value="">GPU System 종류 선택</option>
                         {GPU_SYSTEM_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
+                          <option key={opt} value={opt} disabled={gpuSystemEntries.some(
+                            row => row.id !== entry.id && Boolean(row.gpuSystemType) && (
+                              row.gpuSystemType === opt ||
+                              GPU_SYSTEM_CATALOG_BY_ID[row.gpuSystemType]?.coolingType !== GPU_SYSTEM_CATALOG_BY_ID[opt]?.coolingType
+                            )
+                          )}>
                             {opt}
                           </option>
                         ))}
@@ -282,7 +298,7 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
 
                   <GpuSpecSummaryBox
                     gpuSystemType={entry.gpuSystemType}
-                    isOperator={true}
+                    isOperator={isOperator}
                   />
                 </div>
               </div>
@@ -291,92 +307,4 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
         </div>
       </div>
     );
-  }
-
-  return (
-    <div>
-      <label
-        htmlFor="aidc-gpu-system"
-        className="block text-xs font-semibold text-[#172033] mb-2"
-      >
-        3. 사용하고자 하는 GPU System 종류를 선택하시오.
-      </label>
-
-      <div className="p-3.5 rounded-[12px] border border-slate-200 bg-slate-50/50 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
-          <div className="sm:col-span-8 flex flex-col">
-            <label
-              htmlFor="aidc-gpu-system"
-              className="block text-[11px] font-semibold text-[#172033] mb-1.5"
-            >
-              GPU System
-            </label>
-            <select
-              id="aidc-gpu-system"
-              value={
-                (GPU_SYSTEM_OPTIONS as readonly string[]).includes(
-                  aidcSpecs.gpuSystemType
-                )
-                  ? aidcSpecs.gpuSystemType
-                  : ''
-              }
-              onChange={(e) => {
-                const val = e.target.value;
-                const spec = GPU_SYSTEM_SPECS[val];
-                onChangeAidcSpecs({
-                  ...aidcSpecs,
-                  gpuSystemType: val,
-                  gpuConfig: spec?.gpuConfig ?? '',
-                  gpuCoolingType: spec?.coolingType ?? '',
-                  storagePerGpuRequirement: resolveStoragePerGpuRequirement(
-                    val,
-                    aidcSpecs.storageCapacity
-                  ),
-                });
-              }}
-              className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
-            >
-              <option value="">GPU System 종류 선택</option>
-              {GPU_SYSTEM_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* [BE1 연동] 기준 Excel 모델(●Input_Output!C55) 입력: 누락 비용 추정에 필요 */}
-          <div className="sm:col-span-4 flex flex-col">
-            <label
-              htmlFor="aidc-gpu-count"
-              className="block text-[11px] font-semibold text-[#172033] mb-1.5"
-            >
-              GPU System 개수
-            </label>
-            <input
-              id="aidc-gpu-count"
-              type="number"
-              min={1}
-              step={1}
-              inputMode="numeric"
-              value={aidcSpecs.gpuCount ?? ''}
-              onChange={(e) =>
-                onChangeAidcSpecs({
-                  ...aidcSpecs,
-                  gpuCount: e.target.value.replace(/[^0-9]/g, ''),
-                })
-              }
-              placeholder="예: 100"
-              className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] tabular-nums"
-            />
-          </div>
-        </div>
-
-        <GpuSpecSummaryBox
-          gpuSystemType={aidcSpecs.gpuSystemType}
-          isOperator={false}
-        />
-      </div>
-    </div>
-  );
 };
