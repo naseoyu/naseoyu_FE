@@ -51,15 +51,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* 25 Core Cost Taxonomy Overview Section */}
       <section className="py-20 bg-slate-50 border-b border-slate-200">
         <div className="max-w-[1440px] mx-auto px-8">
-          <div className="max-w-3xl mb-12">
+          <div className="mb-8">
             <div className="text-xs font-bold text-[#2563EB] uppercase tracking-wider mb-2">
               Cost Intelligence Framework
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#172033] tracking-tight">
               데이터센터 25대 핵심 비용 분석 체계
             </h2>
-            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              고정비, 사용량 연동 비용, 자산 감가상각비를 엄격히 분류하여 투명하고 오차 없는 재무 모델을 제공합니다.
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed break-keep xl:whitespace-nowrap">
+              전력료·인터넷 전용 회선비·수도광열비부터 감가상각비, 인건비, 외주용역비, 수선유지비, 소모품비, 지급 수수료, 보험 및 세금까지 10개 대분류 25개 항목으로 체계화해 센터 운영 비용 구조를 한눈에 확인할 수 있습니다.
             </p>
           </div>
 
