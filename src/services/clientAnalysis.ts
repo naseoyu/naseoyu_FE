@@ -4,6 +4,7 @@
  * 모든 요청은 같은 출처의 /v1/... 로 보내며, FE Express(server.ts)가 BE(FastAPI, 기본 http://127.0.0.1:8010)로 전달한다.
  * 금액은 서버가 계산·보관한다. FE 는 추정 항목별 적용 여부(true/false)만 보낸다.
  */
+import { GPU_SYSTEM_CATALOG_BY_ID } from '../data/gpuSystemSpecsData';
 import { auth } from '../firebase';
 import type { AidcProjectSpecs, UploadedDataCenterDoc } from '../types';
 
@@ -94,12 +95,33 @@ function base64ToBlob(b64: string): Blob {
   return new Blob([bytes]);
 }
 
+// FE 목록은 Vera Rubin 두 모델을 제외해 OEM 번호가 BE1 기준보다 2 작다.
+function modelId(id: string) {
+  const oem = ['H100', 'H200', 'GB200', 'GB300', 'GB200 NVL72', 'GB300 NVL72'];
+  const name = id?.split('_OEM HGX ')[1];
+  const index = oem.indexOf(name);
+  return index < 0 ? id : (index + 9) + '_OEM HGX ' + name;
+}
+
+function validateRows(specs: AidcProjectSpecs) {
+  const rows = specs.gpuSystems ?? [];
+  if (rows.length <= 1) return;
+  const cooling = rows.map(row => GPU_SYSTEM_CATALOG_BY_ID[row.gpuSystemType]?.coolingType);
+  if (new Set(cooling.filter(Boolean)).size > 1) {
+    throw new Error('공랭과 액체냉각은 따로 분석하세요.');
+  }
+  if (rows.some(row => !row.gpuSystemType || !/^[1-9][0-9]{0,8}$/.test(row.gpuCount ?? '')) ||
+      new Set(rows.map(row => row.gpuSystemType)).size !== rows.length) {
+    throw new Error('모든 GPU System의 종류와 양의 정수 수량을 입력하거나 빈 행을 삭제하세요.');
+  }
+}
+
 export function specsPayload(specs: AidcProjectSpecs, datacenterName?: string) {
   const gpuSystemsPayload =
     specs.gpuSystems
-      ?.filter((g) => Boolean(g.gpuSystemType || g.gpuCount))
+      ?.filter((g, _, rows) => rows.length > 1 || Boolean(g.gpuSystemType || g.gpuCount))
       .map((g) => ({
-        gpuSystemType: g.gpuSystemType || undefined,
+        gpuSystemType: modelId(g.gpuSystemType) || undefined,
         gpuCount: g.gpuCount || undefined,
       })) ?? [];
 
@@ -107,7 +129,7 @@ export function specsPayload(specs: AidcProjectSpecs, datacenterName?: string) {
     datacenterName: datacenterName || undefined,
     commencementDate: specs.commencementDate || undefined,
     usageDuration: specs.usageDuration || undefined,
-    gpuSystemType: specs.gpuSystemType || undefined,
+    gpuSystemType: modelId(specs.gpuSystemType) || undefined,
     gpuCount: specs.gpuCount || undefined,
     gpuSystems: gpuSystemsPayload.length > 0 ? gpuSystemsPayload : undefined,
     storageCapacity: specs.storageCapacity || undefined,
@@ -140,6 +162,7 @@ export async function requestPreview(
   datacenterName?: string,
   signal?: AbortSignal
 ): Promise<Be1Preview> {
+  validateRows(specs);
   const form = new FormData();
   const skipped: string[] = [];
   for (const d of docs) {
@@ -295,7 +318,10 @@ export type UsageQuote = {
 
 // 회원은 Firebase ID 토큰을 사용한다. 직접 비회원으로 시작한 경우만 임시 견적 토큰을 발급한다.
 export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortSignal, uid: string | null){
-  const { commencementDate, usageDuration, gpuSystemType, gpuCount, storageCapacity, diaBandwidth, marginRate } = specs;
+  validateRows(specs);
+  const { commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth, marginRate } = specs;
+  const gpuSystemType = modelId(specs.gpuSystemType);
+  const gpuSystems = specsPayload(specs).gpuSystems;
   if (!commencementDate?.endsWith('-01') || !usageDuration || !gpuSystemType || !gpuCount ||
       !storageCapacity || !diaBandwidth?.trim() || !marginRate?.trim()) {
     throw new Error('시작일은 매월 1일로 지정하고 이용 조건과 마진율을 모두 입력하세요.');
@@ -310,9 +336,9 @@ export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortS
     token = guest?.access_token;
   }
   if (!token) throw new Error('견적용 인증을 완료하지 못했습니다.');
-  // 이용자 화면에서 직접 선택한 값만 보낸다. 운영자 문서와 저장된 GPU 목록은 보내지 않는다.
+  // 대표 행과 전체 목록을 함께 보내며 문서 원문은 제외한다.
   const response = await post('quote', {
-    commencementDate, usageDuration, gpuSystemType, gpuCount, storageCapacity, diaBandwidth, marginRate,
+    commencementDate, usageDuration, gpuSystemType, gpuCount, gpuSystems, storageCapacity, diaBandwidth, marginRate,
   }, token);
   if (response.status === 422) throw new Error('기간(1~60개월), GPU 수량, 회선 대역폭 및 마진율을 확인하세요.');
   const result = await parse<{ usageQuote: UsageQuote }>(response);
@@ -320,7 +346,9 @@ export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortS
   if (!usageQuote || ![usageQuote.baseCost, usageQuote.markup, usageQuote.totalFee, usageQuote.averageMonthlyFee]
       .every(Number.isSafeInteger)) throw new Error('견적 응답을 확인할 수 없습니다.');
   // 문서 원문과 인증 토큰은 이력에 저장하지 않는다.
-  const aidcSpecs = { commencementDate, usageDuration, gpuSystemType, gpuCount, storageCapacity, diaBandwidth, marginRate };
+  const aidcSpecs = { commencementDate, usageDuration, gpuSystemType, gpuCount, storageCapacity, diaBandwidth, marginRate,
+    gpuSystems: gpuSystems?.map((row, i) => ({ ...row, id: specs.gpuSystems![i].id })),
+  };
   return { result, aidcSpecs };
 }
 
