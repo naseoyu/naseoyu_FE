@@ -595,40 +595,44 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
               <table className="w-full text-left border-collapse text-[11px] tabular-nums">
                 <thead>
                   <tr className="bg-slate-100/80 border-b border-slate-200 text-[#172033]">
-                    <th className="py-2 px-3 font-bold whitespace-nowrap">대역폭 규모</th>
-                    <th className="py-2 px-3 font-bold">적합 환경 예시</th>
+                    <th className="py-2 px-3 font-bold">규모</th>
+                    <th className="py-2 px-3 font-bold whitespace-nowrap">대역폭</th>
+                    <th className="py-2 px-3 font-bold whitespace-nowrap">월 예상 비용</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70">
                   <tr>
+                    <td className="py-2 px-3 font-semibold text-[#172033]">
+                      소규모 (8 GPU 이하 / 1 Server 수준)
+                    </td>
                     <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
                       1 ~ 3 Gbps
                     </td>
-                    <td className="py-2 px-3">소규모 서비스</td>
-                  </tr>
-                  <tr className="bg-blue-50/40">
-                    <td className="py-2 px-3 font-semibold text-[#2563EB] whitespace-nowrap">
-                      5 Gbps (기본값 추천)
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      월 350만 ~ 1,050만 원
                     </td>
-                    <td className="py-2 px-3 text-[#172033]">일반 서비스</td>
                   </tr>
                   <tr>
-                    <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
-                      10 Gbps
+                    <td className="py-2 px-3 font-semibold text-[#172033]">
+                      중규모 (80 ~ 240 GPU / 10 ~ 30 Server 수준)
                     </td>
-                    <td className="py-2 px-3">중규모 서비스</td>
+                    <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
+                      5 ~ 20 Gbps
+                    </td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      월 1,750만 ~ 7,000만 원
+                    </td>
                   </tr>
                   <tr>
-                    <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
-                      50 ~ 100 Gbps
+                    <td className="py-2 px-3 font-semibold text-[#172033]">
+                      대규모 (72 GPU NVL72 랙 이상 ~ 800 GPU 수준)
                     </td>
-                    <td className="py-2 px-3">대형 상용 서비스</td>
-                  </tr>
-                  <tr>
                     <td className="py-2 px-3 font-semibold text-[#172033] whitespace-nowrap">
-                      300 ~ 400 Gbps
+                      100 Gbps 이상
                     </td>
-                    <td className="py-2 px-3">초대형 데이터센터 전체</td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      월 3억 5,000만 원~
+                    </td>
                   </tr>
                 </tbody>
               </table>
