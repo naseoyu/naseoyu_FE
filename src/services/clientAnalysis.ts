@@ -318,14 +318,19 @@ export type UsageQuote = {
 
 // 회원은 Firebase ID 토큰을 사용한다. 직접 비회원으로 시작한 경우만 임시 견적 토큰을 발급한다.
 export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortSignal, uid: string | null){
-  // 이전 버전의 복수 모델 입력을 임의로 잘라서 견적을 내지 않는다.
-  if ((specs.gpuSystems?.length ?? 0) > 1) {
-    throw new Error('이용 요금 견적은 GPU System 한 종류만 남긴 후 계산하세요.');
-  }
-  validateRows(specs);
-  const { commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth, marginRate } = specs;
-  const gpuSystemType = modelId(specs.gpuSystemType);
-  const gpuSystems = specsPayload(specs).gpuSystems;
+  const singleEntry = specs.gpuSystems?.[0];
+  const tenantSpecs: AidcProjectSpecs = singleEntry
+    ? {
+        ...specs,
+        gpuSystemType: singleEntry.gpuSystemType || specs.gpuSystemType,
+        gpuCount: singleEntry.gpuCount || specs.gpuCount,
+        gpuSystems: [singleEntry],
+      }
+    : specs;
+  validateRows(tenantSpecs);
+  const { commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth, marginRate } = tenantSpecs;
+  const gpuSystemType = modelId(tenantSpecs.gpuSystemType);
+  const gpuSystems = specsPayload(tenantSpecs).gpuSystems;
   if (!commencementDate?.endsWith('-01') || !usageDuration || !gpuSystemType || !gpuCount ||
       !storageCapacity || !diaBandwidth?.trim() || !marginRate?.trim()) {
     throw new Error('시작일은 매월 1일로 지정하고 이용 조건과 마진율을 모두 입력하세요.');
@@ -351,7 +356,7 @@ export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortS
       .every(Number.isSafeInteger)) throw new Error('견적 응답을 확인할 수 없습니다.');
   // 문서 원문과 인증 토큰은 이력에 저장하지 않는다.
   const aidcSpecs = { commencementDate, usageDuration, gpuSystemType, gpuCount, storageCapacity, diaBandwidth, marginRate,
-    gpuSystems: gpuSystems?.map((row, i) => ({ ...row, id: specs.gpuSystems![i].id })),
+    gpuSystems: gpuSystems?.map((row, i) => ({ ...row, id: tenantSpecs.gpuSystems![i].id })),
   };
   return { result, aidcSpecs };
 }

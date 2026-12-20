@@ -108,7 +108,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
   const isOperator = accountType === 'operator';
   const isTenant = accountType === 'tenant';
-  const gpuSystemEntries: AidcGpuSystemEntry[] =
+  const rawGpuSystemEntries: AidcGpuSystemEntry[] =
     aidcSpecs.gpuSystems && aidcSpecs.gpuSystems.length > 0
       ? aidcSpecs.gpuSystems
       : [
@@ -120,15 +120,19 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             gpuCount: aidcSpecs.gpuCount || '',
           },
         ];
+  const gpuSystemEntries: AidcGpuSystemEntry[] = isOperator
+    ? rawGpuSystemEntries
+    : rawGpuSystemEntries.slice(0, 1);
 
   const syncGpuSystems = (nextEntries: AidcGpuSystemEntry[]) => {
+    const boundedEntries = isOperator ? nextEntries : nextEntries.slice(0, 1);
     const primary =
-      nextEntries.find((entry) => entry.gpuSystemType || entry.gpuCount) ??
-      nextEntries[0];
+      boundedEntries.find((entry) => entry.gpuSystemType || entry.gpuCount) ??
+      boundedEntries[0];
     const primaryGpuType = primary?.gpuSystemType ?? '';
     onChangeAidcSpecs({
       ...aidcSpecs,
-      gpuSystems: nextEntries,
+      gpuSystems: boundedEntries,
       gpuSystemType: primaryGpuType,
       gpuConfig: primary?.gpuConfig ?? '',
       gpuCoolingType: primary?.gpuCoolingType ?? '',
@@ -141,6 +145,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   };
 
   const handleAddGpuSystem = () => {
+    if (!isOperator) return;
     syncGpuSystems([...gpuSystemEntries, { id: crypto.randomUUID(), gpuSystemType: '', gpuCount: '' }]);
   };
 
@@ -380,7 +385,18 @@ export const UploadPage: React.FC<UploadPageProps> = ({
         />
 
         {/* 입력이 바뀌면 이전 견적과 진행 중인 요청을 함께 폐기한다. */}
-        {isTenant ? <TenantQuote key={firebaseUid} uid={firebaseUid} specs={aidcSpecs} /> : <>
+        {isTenant ? (
+          <TenantQuote
+            key={firebaseUid}
+            uid={firebaseUid}
+            specs={{
+              ...aidcSpecs,
+              gpuSystemType: gpuSystemEntries[0]?.gpuSystemType ?? aidcSpecs.gpuSystemType,
+              gpuCount: gpuSystemEntries[0]?.gpuCount ?? aidcSpecs.gpuCount,
+              gpuSystems: gpuSystemEntries,
+            }}
+          />
+        ) : <>
         <AnalysisRequestSection
           analysisRequest={analysisRequest}
           onChangeAnalysisRequest={onChangeAnalysisRequest}
