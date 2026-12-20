@@ -115,6 +115,9 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
             onChange={(e) => onUpdateSpec('commencementDate', e.target.value)}
             className="w-full px-3.5 py-2.5 text-sm text-[#172033] bg-slate-50 border border-slate-200 rounded-[10px] focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] font-sans tabular-nums"
           />
+          <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
+            ※ 시작일은 매월 1일로 입력 요망
+          </p>
         </div>
 
         {/* 2. AIDC 사용 기간 */}
