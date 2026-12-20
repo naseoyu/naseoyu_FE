@@ -1,4 +1,4 @@
-import { requestTenantQuote, listQuotes, saveQuote, type QuoteHistory } from '../services/clientAnalysis';
+import { requestTenantQuote, listQuotes, saveQuote, listVirtualCenters, type VirtualCenter, type QuoteHistory } from '../services/clientAnalysis';
 import React, { useState, useRef } from 'react';
 import {
   ArrowRight,
@@ -25,6 +25,7 @@ import {
 import { DocumentUploadSection } from '../components/upload/DocumentUploadSection';
 import { GPU_SYSTEM_SPECS } from '../components/upload/GpuSystemSelectorField';
 import { resolveStoragePerGpuRequirement } from '../data/gpuSystemSpecsData';
+import { VirtualCenterSelector } from '../components/upload/VirtualCenterSelector';
 import { AidcSpecsFormSection } from '../components/upload/AidcSpecsFormSection';
 import { AnalysisRequestSection } from '../components/upload/AnalysisRequestSection';
 import { UploadSecurityNotice } from '../components/upload/UploadSecurityNotice';
@@ -108,6 +109,37 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
   const isOperator = accountType === 'operator';
   const isTenant = accountType === 'tenant';
+  const [centers, setCenters] = useState<VirtualCenter[]>([]);
+  const [centersLoading, setCentersLoading] = useState(false);
+  const [centersError, setCentersError] = useState('');
+  const [centerRetry, setCenterRetry] = useState(0);
+  React.useEffect(() => {
+    if (!isTenant) return;
+    const controller = new AbortController();
+    setCentersLoading(true);
+    setCentersError('');
+    listVirtualCenters(controller.signal).then(items => {
+      if (!controller.signal.aborted) setCenters(items);
+    }).catch(error => {
+      if (!controller.signal.aborted) {
+        setCenters([]);
+        setCentersError(error instanceof Error ? error.message : '센터 목록을 불러오지 못했습니다.');
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setCentersLoading(false);
+    });
+    return () => controller.abort();
+  }, [isTenant, centerRetry]);
+  const selectedCenter = isTenant ? centers.find(center => center.id === aidcSpecs.dataCenterId) : undefined;
+  const selectCenter = (center: VirtualCenter) => {
+    if (aidcSpecs.dataCenterId === center.id) return;
+    // 센터를 바꾸면 호환되지 않는 GPU와 기존 견적을 초기화한다.
+    onChangeAidcSpecs({
+      ...aidcSpecs, dataCenterId: center.id, gpuSystemType: '', gpuConfig: '', gpuCoolingType: '',
+      gpuCount: '', storagePerGpuRequirement: '',
+      gpuSystems: [{ id: 'gpu-sys-1', gpuSystemType: '', gpuCount: '' }],
+    });
+  };
   const rawGpuSystemEntries: AidcGpuSystemEntry[] =
     aidcSpecs.gpuSystems && aidcSpecs.gpuSystems.length > 0
       ? aidcSpecs.gpuSystems
@@ -365,11 +397,15 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
         </>}
 
+        {isTenant && <VirtualCenterSelector centers={centers} selected={aidcSpecs.dataCenterId}
+          loading={centersLoading} error={centersError} onSelect={selectCenter}
+          onRetry={() => setCenterRetry(n => n + 1)} />}
         {/* AIDC Infrastructure & Operation Specifications Card */}
-        <AidcSpecsFormSection
+        {(!isTenant || (selectedCenter && !centersLoading && !centersError)) && <AidcSpecsFormSection
           aidcSpecs={aidcSpecs}
           isOperator={isOperator}
           isTenant={isTenant}
+          allowedGpuNames={selectedCenter?.gpuSystems.map(gpu => gpu.name)}
           gpuSystemEntries={gpuSystemEntries}
           monthInputDisplay={monthInputDisplay}
           parsedDurationMonths={parsedDurationMonths}
@@ -382,11 +418,11 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           onRemoveGpuSystem={handleRemoveGpuSystem}
           onUpdateGpuSystemType={handleUpdateGpuSystemType}
           onUpdateGpuSystemCount={handleUpdateGpuSystemCount}
-        />
+        />}
 
         {/* 입력이 바뀌면 이전 견적과 진행 중인 요청을 함께 폐기한다. */}
         {isTenant ? (
-          <TenantQuote
+          selectedCenter && !centersLoading && !centersError && <TenantQuote
             key={firebaseUid}
             uid={firebaseUid}
             specs={{
@@ -509,6 +545,7 @@ function QuoteForm({ specs, uid, saved }: { specs: AidcProjectSpecs; uid: string
         {busy ? '계산 중…' : '이용 요금 계산'}
       </button>
       {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
+      {quote?.dataCenterName && <p className="mt-4 text-sm font-semibold text-slate-700">{quote.dataCenterName} · 사용 IT {quote.requestedItKw?.toLocaleString('ko-KR')} kW · 배분 비중 {((quote.allocatedShare ?? 0) * 100).toFixed(3)}%</p>}
       {quote && <dl className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
         {Object.entries({원가: quote.baseCost, 마진: quote.markup, 총액: quote.totalFee, 월평균: quote.averageMonthlyFee})
           .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString('ko-KR')}원</dd></div>)}

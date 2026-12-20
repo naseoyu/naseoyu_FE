@@ -73,6 +73,7 @@ export const GPU_SYSTEM_SPECS: Record<string, { gpuConfig: string; coolingType: 
 
 interface GpuSystemSelectorFieldProps {
   isOperator: boolean;
+  allowedGpuNames?: readonly string[];
   aidcSpecs: AidcProjectSpecs;
   gpuSystemEntries: AidcGpuSystemEntry[];
   onAddGpuSystem: () => void;
@@ -179,12 +180,14 @@ const GpuSpecSummaryBox: React.FC<{
 
 export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
   isOperator,
+  allowedGpuNames,
   gpuSystemEntries,
   onAddGpuSystem,
   onRemoveGpuSystem,
   onUpdateGpuSystemType,
   onUpdateGpuSystemCount,
 }) => {
+    const options = allowedGpuNames ? GPU_SYSTEM_OPTIONS.filter(opt => allowedGpuNames.includes(opt)) : GPU_SYSTEM_OPTIONS;
     const selected = gpuSystemEntries.filter(row => row.gpuSystemType);
     const cooling = GPU_SYSTEM_CATALOG_BY_ID[selected[0]?.gpuSystemType]?.coolingType;
     const capacity = GPU_SYSTEM_OPTIONS.filter(opt =>
@@ -250,7 +253,7 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
                       <select
                         id={selectId}
                         value={
-                          (GPU_SYSTEM_OPTIONS as readonly string[]).includes(
+                          (options as readonly string[]).includes(
                             entry.gpuSystemType
                           )
                             ? entry.gpuSystemType
@@ -262,7 +265,7 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
                         className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm text-[#172033] bg-white border border-slate-200 rounded-[10px] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]"
                       >
                         <option value="">GPU System 종류 선택</option>
-                        {GPU_SYSTEM_OPTIONS.map((opt) => (
+                        {options.map((opt) => (
                           <option key={opt} value={opt} disabled={gpuSystemEntries.some(
                             row => row.id !== entry.id && Boolean(row.gpuSystemType) && (
                               row.gpuSystemType === opt ||

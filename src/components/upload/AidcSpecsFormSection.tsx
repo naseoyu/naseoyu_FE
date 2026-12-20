@@ -31,6 +31,7 @@ interface AidcSpecsFormSectionProps {
   aidcSpecs: AidcProjectSpecs;
   isOperator: boolean;
   isTenant: boolean;
+  allowedGpuNames?: readonly string[];
   gpuSystemEntries: AidcGpuSystemEntry[];
   monthInputDisplay: string;
   parsedDurationMonths: number | null;
@@ -52,6 +53,7 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
   aidcSpecs,
   isOperator,
   isTenant,
+  allowedGpuNames,
   gpuSystemEntries,
   monthInputDisplay,
   parsedDurationMonths,
@@ -272,6 +274,7 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
         {/* 3. 사용하고자 하는 GPU System 종류를 선택하시오. */}
         <GpuSystemSelectorField
           isOperator={isOperator}
+          allowedGpuNames={allowedGpuNames}
           aidcSpecs={aidcSpecs}
           gpuSystemEntries={gpuSystemEntries}
           onAddGpuSystem={onAddGpuSystem}

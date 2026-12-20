@@ -6,7 +6,7 @@
  */
 import { GPU_SYSTEM_CATALOG_BY_ID } from '../data/gpuSystemSpecsData';
 import { auth } from '../firebase';
-import type { AidcProjectSpecs, UploadedDataCenterDoc } from '../types';
+import type { AidcProjectSpecs, DataCenterId, UploadedDataCenterDoc } from '../types';
 
 export interface Be1EstimatePeriod {
   period: string;
@@ -312,7 +312,32 @@ export function followAnalysis(
 export const formatWon = (v: number | null | undefined) =>
   v === null || v === undefined ? '-' : `${Math.round(v).toLocaleString('ko-KR')}원`;
 
+export type VirtualCenter = {
+  id: DataCenterId;
+  name: string;
+  cooling: string;
+  utilityMw: number;
+  itCapacityMw: number;
+  itLoadRatio: number;
+  estimatedOperatingPue: { annual: number };
+  gpuSystems: { id: number; name: string; unit: string; maxSystemCountByTier: Record<string, number> }[];
+  costAssumptions: { id: number; label: string; summary: string }[];
+  costAssumptionNote: string;
+};
+
+export async function listVirtualCenters(signal: AbortSignal): Promise<VirtualCenter[]> {
+  const centers = await parse<VirtualCenter[]>(await fetch('/v1/usage/centers', { signal, cache: 'no-store' }));
+  if (!Array.isArray(centers) || !['A', 'B'].every(id => centers.some(c => c.id === id && c.gpuSystems?.length && c.costAssumptions?.length === 25))) {
+    throw new Error('가상 센터 사양을 불러올 수 없습니다. 최신 BE 서버를 확인하세요.');
+  }
+  return centers;
+}
+
 export type UsageQuote = {
+  dataCenterId?: DataCenterId;
+  dataCenterName?: string;
+  requestedItKw?: number;
+  allocatedShare?: number;
   baseCost: number;
   markup: number;
   totalFee: number;
@@ -331,7 +356,8 @@ export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortS
       }
     : specs;
   validateRows(tenantSpecs);
-  const { commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth, marginRate } = tenantSpecs;
+  const { dataCenterId, commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth, marginRate } = tenantSpecs;
+  if (dataCenterId !== "A" && dataCenterId !== "B") throw new Error("가상 데이터센터를 먼저 선택하세요.");
   const gpuSystemType = modelId(tenantSpecs.gpuSystemType);
   const gpuSystems = specsPayload(tenantSpecs).gpuSystems;
   if (!commencementDate?.endsWith('-01') || !usageDuration || !gpuSystemType || !gpuCount ||
@@ -350,15 +376,14 @@ export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortS
   if (!token) throw new Error('견적용 인증을 완료하지 못했습니다.');
   // 대표 행과 전체 목록을 함께 보내며 문서 원문은 제외한다.
   const response = await post('quote', {
-    commencementDate, usageDuration, gpuSystemType, gpuCount, gpuSystems, storageCapacity, diaBandwidth, marginRate,
+    dataCenterId, commencementDate, usageDuration, gpuSystemType, gpuCount, gpuSystems, storageCapacity, diaBandwidth, marginRate,
   }, token);
-  if (response.status === 422) throw new Error('기간(1~60개월), GPU 수량, 회선 대역폭 및 마진율을 확인하세요.');
   const result = await parse<{ usageQuote: UsageQuote }>(response);
   const { usageQuote } = result;
-  if (!usageQuote || ![usageQuote.baseCost, usageQuote.markup, usageQuote.totalFee, usageQuote.averageMonthlyFee]
+  if (!usageQuote || usageQuote.dataCenterId !== dataCenterId || ![usageQuote.baseCost, usageQuote.markup, usageQuote.totalFee, usageQuote.averageMonthlyFee]
       .every(Number.isSafeInteger)) throw new Error('견적 응답을 확인할 수 없습니다.');
   // 문서 원문과 인증 토큰은 이력에 저장하지 않는다.
-  const aidcSpecs = { commencementDate, usageDuration, gpuSystemType, gpuCount, storageCapacity, diaBandwidth, marginRate,
+  const aidcSpecs = { dataCenterId, commencementDate, usageDuration, gpuSystemType, gpuCount, storageCapacity, diaBandwidth, marginRate,
     gpuSystems: gpuSystems?.map((row, i) => ({ ...row, id: tenantSpecs.gpuSystems![i].id })),
   };
   return { result, aidcSpecs };
@@ -384,7 +409,7 @@ export async function saveQuote(uid: string, quote: QuoteResult, signal: AbortSi
   const now = Date.now();
   const entry = {
     id, runKey: now, sequenceNumber: now, createdAt: new Date(now).toISOString(),
-    title: `${quote.aidcSpecs.gpuSystemType} · ${quote.aidcSpecs.usageDuration} · ${quote.aidcSpecs.marginRate}%`,
+    title: `${quote.aidcSpecs.dataCenterId}센터 · ${quote.aidcSpecs.gpuSystemType} · ${quote.aidcSpecs.usageDuration} · ${quote.aidcSpecs.marginRate}%`,
     memo: '', analysisRequest: '', timeframe: 'all', focusArea: 'all', documents: [], ...quote,
   };
   await parse(await fetch('/v1/dashboard-history/' + id + '/revisions/1', {

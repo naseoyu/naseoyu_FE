@@ -96,7 +96,10 @@ export interface AidcGpuSystemEntry {
 }
 
 // User-entered AIDC Infrastructure & Operation Specifications on Upload Page
+export type DataCenterId = "A" | "B";
+
 export interface AidcProjectSpecs {
+  dataCenterId?: DataCenterId; // 이용자 가상 센터 사양
   commencementDate: string; // 1. AIDC 사용 시점, GPU서버 가동 시점(Commencement date)
   usageDuration: string;    // 2. AIDC 사용 기간
   gpuDepreciationYears?: 3 | 4 | 5; // 구축자 전용, 기본 5년
