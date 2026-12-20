@@ -199,13 +199,19 @@ export const GpuSystemSelectorField: React.FC<GpuSystemSelectorFieldProps> = ({
           >
             3. 사용하고자 하는 GPU System 종류를 선택하시오.
           </label>
-          <button type="button" onClick={onAddGpuSystem}
-            disabled={gpuSystemEntries.length >= capacity || selected.length < gpuSystemEntries.length}
-            className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40">
-            + GPU System 추가
-          </button>
+          {isOperator && (
+            <button type="button" onClick={onAddGpuSystem}
+              disabled={gpuSystemEntries.length >= capacity || selected.length < gpuSystemEntries.length}
+              className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40">
+              + GPU System 추가
+            </button>
+          )}
         </div>
-        {gpuSystemEntries.length > 1 && <p className="mb-3 text-xs text-slate-600">
+        {!isOperator && <p className="mb-3 text-xs text-slate-600">
+          이용자는 GPU System 한 종류만 선택할 수 있습니다. 같은 모델은 개수로 입력하세요.
+          {gpuSystemEntries.length > 1 && ' 이전 입력에서 사용할 모델 한 종류만 남기고 나머지 행을 삭제하세요.'}
+        </p>}
+        {isOperator && gpuSystemEntries.length > 1 && <p className="mb-3 text-xs text-slate-600">
           같은 모델은 수량으로 합산하세요. 기간·스토리지 등급·회선은 한 센터에서 공유합니다.
           냉각 방식이 같은 모델만 함께 선택할 수 있습니다. 공랭과 액체냉각은 따로 분석하세요.
         </p>}
