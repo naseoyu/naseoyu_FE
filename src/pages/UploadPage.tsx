@@ -140,7 +140,10 @@ export const UploadPage: React.FC<UploadPageProps> = ({
     });
   };
 
-  // 계산 엔진은 한 종류만 지원한다. 기존 다중 입력은 사용자가 직접 제거할 수 있게 둔다.
+  const handleAddGpuSystem = () => {
+    syncGpuSystems([...gpuSystemEntries, { id: crypto.randomUUID(), gpuSystemType: '', gpuCount: '' }]);
+  };
+
   const handleRemoveGpuSystem = (entryId: string) => {
     if (gpuSystemEntries.length <= 1) return;
     syncGpuSystems(gpuSystemEntries.filter((entry) => entry.id !== entryId));
@@ -163,7 +166,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   };
 
   const handleUpdateGpuSystemCount = (entryId: string, rawCount: string) => {
-    const cleaned = rawCount.replace(/[^0-9]/g, '');
+    const cleaned = /^[0-9]*$/.test(rawCount) ? rawCount : '';
     syncGpuSystems(
       gpuSystemEntries.map((entry) =>
         entry.id === entryId ? { ...entry, gpuCount: cleaned } : entry
@@ -370,6 +373,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           sliderYears={sliderYears}
           onUpdateSpec={updateSpec}
           onChangeAidcSpecs={onChangeAidcSpecs}
+          onAddGpuSystem={handleAddGpuSystem}
           onRemoveGpuSystem={handleRemoveGpuSystem}
           onUpdateGpuSystemType={handleUpdateGpuSystemType}
           onUpdateGpuSystemCount={handleUpdateGpuSystemCount}
