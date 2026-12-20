@@ -56,10 +56,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Cost Intelligence Framework
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#172033] tracking-tight">
-              데이터센터 25대 핵심 비용 분석 체계
+              한눈에 보는 25개 운영 비용 구성
             </h2>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed break-keep xl:whitespace-nowrap">
-              전력료·인터넷 전용 회선비·수도광열비부터 감가상각비, 인건비, 외주용역비, 수선유지비, 소모품비, 지급 수수료, 보험 및 세금까지 10개 대분류 25개 항목으로 체계화해 센터 운영 비용 구조를 한눈에 확인할 수 있습니다.
+              AI 데이터센터 운영을 구성하는 10개 대분류·25개 세부 비용 항목입니다. 아래 탭을 눌러 카테고리별 산출 기준을 확인해 보세요.
             </p>
           </div>
 
@@ -76,10 +76,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Supported GPU System Architecture
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#172033] tracking-tight">
-              지원 GPU 시스템 12종 표준 하드웨어 사양
+              한눈에 보는 12종 GPU 시스템 표준 사양
             </h2>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed break-keep xl:whitespace-nowrap">
-              NVIDIA DGX 및 OEM HGX 12종 시스템의 주요 사양, 연산 구성, VRAM, HBM·NVLink 대역폭, 네트워크, 스토리지 구조, TDP, 시스템/랙 IT 전력 및 권장 냉각 방식을 비교 확인할 수 있습니다.
+              NVIDIA DGX 및 OEM HGX 12종 시스템의 하드웨어 사양을 정리했습니다. 아래 목록에서 시스템을 선택해 연산 구성, GPU·메모리, 네트워크, 스토리지, 전력 및 냉각 방식을 비교해 보세요.
             </p>
           </div>
 
