@@ -1,4 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { DepreciationRatioPieChartCard } from './DepreciationRatioPieChartCard';
+import { MonthlyModelElectricity } from './MonthlyModelElectricity';
+import { FORECAST_25_ITEMS_META } from '../../data/costForecastData';
 import { breakdown, money, type Amount, type Band, type Costs } from '../../utils/analysisCosts';
 
 function Choices<T extends string>({label, options, value, choose}: {
@@ -47,9 +50,16 @@ export function AnalysisCosts({costs, start, tenant = false}: {costs: Costs; sta
   const [grouped, setGrouped] = useState(false);
   const [annual, setAnnual] = useState(false);
   const [includeGPU, setGPU] = useState(true);
-  const [eok, setEok] = useState(false);
+  const [eok, setEok] = useState(true);
   const [band, setBand] = useState<Band>('전체');
   const view = useMemo(() => breakdown(costs,start,annual,grouped,includeGPU), [costs,start,annual,grouped,includeGPU]);
+  const pieView = useMemo(() => breakdown(costs,start,true,false,includeGPU), [costs,start,includeGPU]);
+  const piePeriods = pieView.trend.map((p,i) => ({key:String(i), label:p.label, months:pieView.monthly?p.months.length:0}));
+  const pieRows = pieView.rows.map((r,i) => ({
+    itemNumber: costs.items[i].item_number, name:r.name, total:r.total,
+    color:FORECAST_25_ITEMS_META.find(m=>m.itemNumber===costs.items[i].item_number)?.color || '#64748b',
+    values:Object.fromEntries(r.cells.map((c,j)=>[String(j),c.total])),
+  }));
   const max = Math.max(1,...view.trend.map(p => p.total));
   const fmt = (n: number) => money(n,eok);
   const hasData = view.trend.some(p => p.count);
@@ -103,6 +113,11 @@ export function AnalysisCosts({costs, start, tenant = false}: {costs: Costs; sta
         </div>)}
       </div>
     </>}
+    {!tenant && <div className="space-y-5 mt-6">
+      <p className="text-xs text-slate-600">아래 차트는 입력 금액과 승인 추정액을 합산하며, 미입력·미승인 금액은 제외합니다.</p>
+      <DepreciationRatioPieChartCard rows25={pieRows} periods={piePeriods} unitMode={eok?'eok':'won'} includeGpuDepreciation={includeGPU}/>
+      <MonthlyModelElectricity costs={costs} eok={eok}/>
+    </div>}
     <div className="flex flex-wrap items-center justify-between gap-3 mt-7">
       <h3 className="font-semibold">항목별 비용 순위</h3>
       <Choices label="금액 구간" options={['전체','10억 초과','10억 이하','분리 보기']} value={band} choose={setBand}/>
