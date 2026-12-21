@@ -39,6 +39,14 @@ const centers = (['A', 'B'] as const).map(id => {
 
 export const TENANT_UI_PREVIEW = import.meta.env?.VITE_UI_PREVIEW_MOCK !== 'false';
 
+// Preview-only supplier configuration. Production rates must be owned by BE.
+export function previewSupplierMarkup(centerId: 'A' | 'B'): string {
+  const raw = centerId === 'A' ? import.meta.env?.VITE_PREVIEW_CENTER_A_MARKUP : import.meta.env?.VITE_PREVIEW_CENTER_B_MARKUP;
+  const value = raw === undefined || raw.trim() === '' ? 10 : Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error('미리보기 공급자 가산율을 확인하세요.');
+  return String(value);
+}
+
 export function mockVirtualCenters(): VirtualCenter[] {
   return structuredClone(centers);
 }

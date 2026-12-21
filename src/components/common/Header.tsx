@@ -34,6 +34,7 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   onOpenAuth,
 }) => {
+  const isTenant = (authUser ? authUser.accountType : guestAccountType) === 'tenant';
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
@@ -97,9 +98,9 @@ export const Header: React.FC<HeaderProps> = ({
               currentPage === 'upload' ? 'text-[#2563EB] font-bold' : 'text-slate-600'
             }`}
           >
-            서류 업로드
+            {isTenant ? '이용 조건 입력' : '서류 업로드'}
           </button>
-          <button
+          {!isTenant && <button
             type="button"
             onClick={() => onNavigate('analysis_loading')}
             className={`whitespace-nowrap shrink-0 transition-colors hover:text-[#2563EB] hover:underline underline-offset-4 cursor-pointer ${
@@ -109,7 +110,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             LLM 분석
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => onNavigate('dashboard_preview')}
@@ -131,7 +132,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="hidden sm:flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#2563EB] hover:bg-blue-700 rounded-[8px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>
-              {currentPage === 'dashboard_preview' ? '새 서류 업로드' : '분석 시작하기'}
+              {currentPage === 'dashboard_preview' ? (isTenant ? '이용 조건 수정' : '새 서류 업로드') : '분석 시작하기'}
             </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>

@@ -60,9 +60,17 @@ export function VirtualCenterSelector({ centers, selected, loading, error, onSel
           </button>;
         })}
       </div>}
-      {!loading && !error && <p className="mt-4 text-[11px] text-slate-500 leading-relaxed">
-        수전용량은 센터 전체에 공급 가능한 전력, IT 용량은 서버·네트워크 등 IT 장비에 공급할 수 있는 전력입니다. PUE는 전체 전력 사용량을 IT 장비 전력 사용량으로 나눈 값으로, 낮을수록 부대설비의 전력 비중이 작습니다.
-      </p>}
+      {!loading && !error && <dl className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 rounded-xl bg-slate-50 border border-slate-200 p-4">
+        {[
+          ['수전용량 (MW)', '전력회사로부터 센터 전체가 공급받을 수 있는 최대 전력 용량입니다.'],
+          ['IT 용량 (MW)', 'GPU 서버, 스토리지, 네트워크 등 IT 장비에 배정할 수 있는 전력 용량입니다.'],
+          ['PUE', '센터 전체 전력 사용량 ÷ IT 장비 전력 사용량. 1에 가까울수록 부대설비 전력 비중이 작습니다.'],
+          ['IT 부하율 (%)', 'IT 용량 중 실제로 사용한다고 가정하는 전력의 비율입니다. 예: 10MW × 80% = 8MW. GPU 사용률이나 센터 임대율과는 다릅니다.'],
+        ].map(([name, description]) => <div key={name}>
+          <dt className="text-xs font-semibold text-slate-800">{name}</dt>
+          <dd className="mt-1 text-xs text-slate-600 leading-relaxed">{description}</dd>
+        </div>)}
+      </dl>}
     </section>
   );
 }

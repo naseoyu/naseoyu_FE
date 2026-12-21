@@ -26,6 +26,8 @@ import { PromptSidebar } from './components/llm/PromptSidebar';
 import { LandingPage } from './pages/LandingPage';
 import { UploadPage } from './pages/UploadPage';
 import { DashboardPreviewPage } from './pages/DashboardPreviewPage';
+import { TenantQuoteResultPage } from './pages/TenantQuoteResultPage';
+import type { QuoteResult } from './services/clientAnalysis';
 import { auth } from './firebase';
 // 분석은 BE(BE1 Agent + 기준 Excel 모델)가 수행한다. 업로드 → 누락값 선택 → 분석 → 보고서는 이 모달에서 진행
 import { MissingCostSelectionModal } from './components/be1/MissingCostSelectionModal';
@@ -111,6 +113,8 @@ export default function App() {
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('all');
   const [focusArea, setFocusArea] = useState<AnalysisFocusArea>('all');
   const [aidcSpecs, setAidcSpecs] = useState<AidcProjectSpecs>(INITIAL_AIDC_SPECS);
+  const [tenantQuote, setTenantQuote] = useState<QuoteResult | null>(null);
+  const [tenantQuoteWarning, setTenantQuoteWarning] = useState<string>();
   const [analysisResult, setAnalysisResult] =
     useState<CustomAnalysisResult | null>(null);
   const [analysisRunKey, setAnalysisRunKey] = useState<number>(() => Date.now());
@@ -210,6 +214,11 @@ export default function App() {
   };
 
   const handleNavigate = (page: ServicePage) => {
+    if (effectiveAccountType === 'tenant' && page === 'dashboard_preview') {
+      setCurrentPage(page);
+      scrollToTop();
+      return;
+    }
     if (page === 'dashboard_preview') {
       if (uploadedDocs.length === 0 && analysisHistory.length > 0) {
         const latest = analysisHistory[analysisHistory.length - 1];
@@ -772,6 +781,8 @@ export default function App() {
     setTimeframe('all');
     setFocusArea('all');
     setAidcSpecs(INITIAL_AIDC_SPECS);
+    setTenantQuote(null);
+    setTenantQuoteWarning(undefined);
     setAnalysisResult(null);
     setActiveHistoryId(null);
     setIsAdditionalRun(false);
@@ -888,6 +899,7 @@ export default function App() {
   };
 
   const handleViewSavedResults = () => {
+    if (effectiveAccountType === 'tenant') { handleNavigate('dashboard_preview'); return; }
     if (analysisHistory.length > 0) {
       const target =
         analysisHistory.find((e) => e.id === activeHistoryId) ??
@@ -910,6 +922,8 @@ export default function App() {
     setTimeframe('all');
     setFocusArea('all');
     setAidcSpecs(INITIAL_AIDC_SPECS);
+    setTenantQuote(null);
+    setTenantQuoteWarning(undefined);
     setAnalysisResult(null);
     setActiveHistoryId(null);
     setIsAdditionalRun(false);
@@ -1073,7 +1087,17 @@ export default function App() {
                     onChangeRequestMemo={setRequestMemo}
                     onChangeTimeframe={setTimeframe}
                     onChangeFocusArea={setFocusArea}
-                    onChangeAidcSpecs={setAidcSpecs}
+                    onChangeAidcSpecs={(next) => {
+                      setAidcSpecs(next);
+                      setTenantQuote(null);
+                      setTenantQuoteWarning(undefined);
+                    }}
+                    onTenantQuoteCompleted={(result, warning) => {
+                      setTenantQuote(result);
+                      setTenantQuoteWarning(warning);
+                      setCurrentPage('dashboard_preview');
+                      scrollToTop();
+                    }}
                     onStartAnalysis={handleStartAnalysis}
                     onBackToLanding={() => handleNavigate('landing')}
                   />
@@ -1128,7 +1152,10 @@ export default function App() {
                   onCompleted={handleBe1Completed}
                 />
 
-                {currentPage === 'dashboard_preview' && (
+                {currentPage === 'dashboard_preview' && effectiveAccountType === 'tenant' && (
+                  <TenantQuoteResultPage data={tenantQuote} warning={tenantQuoteWarning} onEdit={() => handleNavigate('upload')} />
+                )}
+                {currentPage === 'dashboard_preview' && effectiveAccountType !== 'tenant' && (
                   <DashboardPreviewPage
                     uploadedDocs={activeDocs}
                     analysisTitle={analysisTitle}

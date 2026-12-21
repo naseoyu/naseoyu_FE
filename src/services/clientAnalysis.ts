@@ -6,7 +6,7 @@
  */
 import { GPU_SYSTEM_CATALOG_BY_ID } from '../data/gpuSystemSpecsData';
 import { auth } from '../firebase';
-import { TENANT_UI_PREVIEW, mockVirtualCenters, mockTenantQuote } from './mockTenant';
+import { TENANT_UI_PREVIEW, mockVirtualCenters, mockTenantQuote, previewSupplierMarkup } from './mockTenant';
 import type { AidcProjectSpecs, DataCenterId, UploadedDataCenterDoc } from '../types';
 
 export interface Be1EstimatePeriod {
@@ -359,13 +359,14 @@ export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortS
       }
     : specs;
   validateRows(tenantSpecs);
-  const { dataCenterId, commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth, marginRate } = tenantSpecs;
+  const { dataCenterId, commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth } = tenantSpecs;
   if (dataCenterId !== "A" && dataCenterId !== "B") throw new Error("가상 데이터센터를 먼저 선택하세요.");
+  const marginRate = TENANT_UI_PREVIEW ? previewSupplierMarkup(dataCenterId) : tenantSpecs.marginRate;
   const gpuSystemType = modelId(tenantSpecs.gpuSystemType);
   const gpuSystems = specsPayload(tenantSpecs).gpuSystems;
   if (!commencementDate?.endsWith('-01') || !usageDuration || !gpuSystemType || !gpuCount ||
       !storageCapacity || !diaBandwidth?.trim() || !marginRate?.trim()) {
-    throw new Error('시작일은 매월 1일로 지정하고 이용 조건과 마진율을 모두 입력하세요.');
+    throw new Error('시작일은 매월 1일로 지정하고 이용 조건을 모두 입력하세요.');
   }
   if (TENANT_UI_PREVIEW) {
     signal.throwIfAborted();
