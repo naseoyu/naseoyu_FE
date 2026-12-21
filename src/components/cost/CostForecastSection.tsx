@@ -66,6 +66,7 @@ interface CostForecastSectionProps {
   be1Report?: Be1AnalysisReport;
   monthlyElectricity?: MonthlyElectricitySeries;
   syncKey?: string;
+  isTenant?: boolean;
 }
 
 export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
@@ -74,6 +75,7 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
   be1Report,
   monthlyElectricity,
   syncKey = 'default',
+  isTenant = false,
 }) => {
   const [matrix25, setMatrix25] = useState<Forecast25Matrix>(() =>
     extractedForecast?.hasExtractedForecast
@@ -116,20 +118,22 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
   }, [extractedForecast, syncKey]);
 
   useEffect(() => {
+    if (isTenant) return;
     try {
       window.localStorage.setItem(MATRIX_STORAGE_KEY, JSON.stringify(matrix25));
     } catch {
       // Ignore storage quota errors
     }
-  }, [matrix25]);
+  }, [matrix25, isTenant]);
 
   useEffect(() => {
+    if (isTenant) return;
     try {
       window.localStorage.setItem(PERIODS_STORAGE_KEY, JSON.stringify(periods));
     } catch {
       // Ignore storage quota errors
     }
-  }, [periods]);
+  }, [periods, isTenant]);
 
   const rows25 = useMemo(() => buildRows25(matrix25, periods), [matrix25, periods]);
   const rows12 = useMemo(() => buildRows12(rows25, periods), [rows25, periods]);
@@ -239,7 +243,9 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
                 }`}
               >
                 {dataSource === 'extracted'
-                  ? '업로드 문서 추출 데이터 반영'
+                  ? isTenant
+                    ? '이용 조건 기반 예상 원가 배분 데이터'
+                    : '업로드 문서 추출 데이터 반영'
                   : dataSource === 'edited'
                   ? '사용자 직접 입력 데이터 반영'
                   : '기본 기준 예시 데이터 표시 중'}
@@ -467,29 +473,31 @@ export const CostForecastSection: React.FC<CostForecastSectionProps> = ({
           </div>
 
           {/* 25-Item Editing Control */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleEditMode}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-[8px] border transition-colors cursor-pointer whitespace-nowrap ${
-                isEditMode
-                  ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
-                  : 'bg-[#2563EB] text-white border-[#2563EB] hover:bg-blue-700'
-              }`}
-            >
-              {isEditMode ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>25개 항목 입력 완료</span>
-                </>
-              ) : (
-                <>
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span>25개 항목 직접 입력·수정</span>
-                </>
-              )}
-            </button>
-          </div>
+          {!isTenant && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleEditMode}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-[8px] border transition-colors cursor-pointer whitespace-nowrap ${
+                  isEditMode
+                    ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#2563EB] text-white border-[#2563EB] hover:bg-blue-700'
+                }`}
+              >
+                {isEditMode ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>25개 항목 입력 완료</span>
+                  </>
+                ) : (
+                  <>
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>25개 항목 직접 입력·수정</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

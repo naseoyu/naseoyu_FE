@@ -258,7 +258,11 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
                       <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5 tabular-nums">
                         <span className="inline-flex items-center gap-1">
                           <FileText className="w-3 h-3" />
-                          {entry.documents.length}건
+                          {entry.documents.length > 0
+                            ? `${entry.documents.length}건`
+                            : entry.result?.modelUsed?.startsWith('tenant')
+                              ? '이용 견적'
+                              : '0건'}
                         </span>
                         {entry.createdAt && (
                           <span>{formatShortDate(entry.createdAt)}</span>

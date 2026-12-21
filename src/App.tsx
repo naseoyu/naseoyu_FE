@@ -26,8 +26,11 @@ import { PromptSidebar } from './components/llm/PromptSidebar';
 import { LandingPage } from './pages/LandingPage';
 import { UploadPage } from './pages/UploadPage';
 import { DashboardPreviewPage } from './pages/DashboardPreviewPage';
-import { TenantQuoteResultPage } from './pages/TenantQuoteResultPage';
 import type { QuoteResult } from './services/clientAnalysis';
+import {
+  buildTenantDashboardBundle,
+  inferTenantCenterId,
+} from './services/tenantDashboardBuilder';
 import { auth } from './firebase';
 // 분석은 BE(BE1 Agent + 기준 Excel 모델)가 수행한다. 업로드 → 누락값 선택 → 분석 → 보고서는 이 모달에서 진행
 import { MissingCostSelectionModal } from './components/be1/MissingCostSelectionModal';
@@ -215,6 +218,30 @@ export default function App() {
 
   const handleNavigate = (page: ServicePage) => {
     if (effectiveAccountType === 'tenant' && page === 'dashboard_preview') {
+      if (!analysisResult && analysisHistory.length > 0) {
+        const target =
+          analysisHistory.find((e) => e.id === activeHistoryId) ??
+          analysisHistory[analysisHistory.length - 1];
+        const inferredCenterId = inferTenantCenterId(
+          target.aidcSpecs,
+          target.title,
+          target.result?.appliedScopeLabel
+        );
+        setUploadedDocs(target.documents);
+        setAnalysisTitle(target.title);
+        setRequestMemo(target.memo);
+        setAnalysisRequest(target.analysisRequest);
+        setTimeframe(target.timeframe);
+        setFocusArea(target.focusArea);
+        setAidcSpecs({
+          ...target.aidcSpecs,
+          ...(inferredCenterId ? { dataCenterId: inferredCenterId } : {}),
+        });
+        setAnalysisResult(target.result);
+        setActiveHistoryId(target.id);
+        setTenantQuote(null);
+        setTenantQuoteWarning(undefined);
+      }
       setCurrentPage(page);
       scrollToTop();
       return;
@@ -623,15 +650,27 @@ export default function App() {
   const handleSelectHistoryEntry = (entryId: string) => {
     const entry = analysisHistory.find((e) => e.id === entryId);
     if (!entry) return;
+    const inferredCenterId = entry.result?.modelUsed?.startsWith('tenant')
+      ? inferTenantCenterId(
+          entry.aidcSpecs,
+          entry.title,
+          entry.result?.appliedScopeLabel
+        )
+      : undefined;
     setUploadedDocs(entry.documents);
     setAnalysisTitle(entry.title);
     setRequestMemo(entry.memo);
     setAnalysisRequest(entry.analysisRequest);
     setTimeframe(entry.timeframe);
     setFocusArea(entry.focusArea);
-    setAidcSpecs(entry.aidcSpecs);
+    setAidcSpecs({
+      ...entry.aidcSpecs,
+      ...(inferredCenterId ? { dataCenterId: inferredCenterId } : {}),
+    });
     setAnalysisResult(entry.result);
     setActiveHistoryId(entry.id);
+    setTenantQuote(null);
+    setTenantQuoteWarning(undefined);
     setIsAdditionalRun(Boolean(entry.isAdditional));
     setAddedDocCount(entry.addedDocCount ?? 0);
     if (entry.analysisRequest.trim()) {
@@ -653,19 +692,32 @@ export default function App() {
     setAnalysisHistory((prev) => {
       const remaining = prev.filter((e) => e.id !== entryId);
       if (activeHistoryId === entryId) {
+        setTenantQuote(null);
+        setTenantQuoteWarning(undefined);
         const fallback = remaining[remaining.length - 1] ?? null;
         if (fallback) {
+          const inferredCenterId = fallback.result?.modelUsed?.startsWith('tenant')
+            ? inferTenantCenterId(
+                fallback.aidcSpecs,
+                fallback.title,
+                fallback.result?.appliedScopeLabel
+              )
+            : undefined;
           setUploadedDocs(fallback.documents);
           setAnalysisTitle(fallback.title);
           setRequestMemo(fallback.memo);
           setAnalysisRequest(fallback.analysisRequest);
           setTimeframe(fallback.timeframe);
           setFocusArea(fallback.focusArea);
-          setAidcSpecs(fallback.aidcSpecs);
+          setAidcSpecs({
+            ...fallback.aidcSpecs,
+            ...(inferredCenterId ? { dataCenterId: inferredCenterId } : {}),
+          });
           setAnalysisResult(fallback.result);
           setActiveHistoryId(fallback.id);
         } else {
           setActiveHistoryId(null);
+          setAnalysisResult(null);
         }
       }
       return remaining;
@@ -899,7 +951,6 @@ export default function App() {
   };
 
   const handleViewSavedResults = () => {
-    if (effectiveAccountType === 'tenant') { handleNavigate('dashboard_preview'); return; }
     if (analysisHistory.length > 0) {
       const target =
         analysisHistory.find((e) => e.id === activeHistoryId) ??
@@ -1092,12 +1143,54 @@ export default function App() {
                       setTenantQuote(null);
                       setTenantQuoteWarning(undefined);
                     }}
-                    onTenantQuoteCompleted={(result, warning) => {
-                      setTenantQuote(result);
+                    onTenantQuoteCompleted={(quote, warning) => {
+                      const bundle = buildTenantDashboardBundle(quote);
+                      const fullResult: CustomAnalysisResult = {
+                        ...bundle.result,
+                        ...(bundle.monthlyElectricity
+                          ? { monthlyElectricity: bundle.monthlyElectricity }
+                          : {}),
+                      };
+                      const nextRunKey = Math.max(analysisRunKey + 1, Date.now());
+                      const nextSequence =
+                        analysisHistory.length > 0
+                          ? Math.max(...analysisHistory.map((e) => e.sequenceNumber)) + 1
+                          : 1;
+                      const entryId = `hist-${nextRunKey}-${nextSequence}`;
+                      const newEntry: AnalysisHistoryEntry = {
+                        id: entryId,
+                        runKey: nextRunKey,
+                        sequenceNumber: nextSequence,
+                        title: bundle.title,
+                        memo: bundle.memo,
+                        analysisRequest: '',
+                        timeframe: 'all',
+                        focusArea: 'all',
+                        aidcSpecs: bundle.aidcSpecs,
+                        documents: [],
+                        result: fullResult,
+                        createdAt: new Date().toISOString(),
+                        isAdditional: false,
+                      };
+
+                      setUploadedDocs([]);
+                      setAnalysisTitle(bundle.title);
+                      setRequestMemo(bundle.memo);
+                      setAnalysisRequest('');
+                      setTimeframe('all');
+                      setFocusArea('all');
+                      setAidcSpecs(bundle.aidcSpecs);
+                      setAnalysisResult(fullResult);
+                      setAnalysisRunKey(nextRunKey);
+                      setActiveHistoryId(entryId);
+                      setTenantQuote(quote);
                       setTenantQuoteWarning(warning);
+                      setAnalysisHistory((prev) => [...prev, newEntry]);
                       setCurrentPage('dashboard_preview');
                       scrollToTop();
                     }}
+                    analysisHistory={analysisHistory}
+                    onSelectHistoryEntry={handleSelectHistoryEntryFromHeader}
                     onStartAnalysis={handleStartAnalysis}
                     onBackToLanding={() => handleNavigate('landing')}
                   />
@@ -1152,12 +1245,9 @@ export default function App() {
                   onCompleted={handleBe1Completed}
                 />
 
-                {currentPage === 'dashboard_preview' && effectiveAccountType === 'tenant' && (
-                  <TenantQuoteResultPage data={tenantQuote} warning={tenantQuoteWarning} onEdit={() => handleNavigate('upload')} />
-                )}
-                {currentPage === 'dashboard_preview' && effectiveAccountType !== 'tenant' && (
+                {currentPage === 'dashboard_preview' && (
                   <DashboardPreviewPage
-                    uploadedDocs={activeDocs}
+                    uploadedDocs={effectiveAccountType === 'tenant' ? uploadedDocs : activeDocs}
                     analysisTitle={analysisTitle}
                     analysisRequest={analysisRequest}
                     requestMemo={requestMemo}
@@ -1167,6 +1257,9 @@ export default function App() {
                     analysisResult={analysisResult}
                     analysisHistory={analysisHistory}
                     activeHistoryId={activeHistoryId}
+                    isTenant={effectiveAccountType === 'tenant'}
+                    tenantQuote={tenantQuote}
+                    tenantQuoteWarning={tenantQuoteWarning}
                     onSelectHistoryEntry={handleSelectHistoryEntry}
                     onDeleteHistoryEntry={handleDeleteHistoryEntry}
                     onStartAdditionalAnalysis={handleStartAdditionalAnalysis}

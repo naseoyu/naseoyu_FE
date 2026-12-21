@@ -14,10 +14,12 @@ import {
 import {
   AnalysisHistoryEntry,
 } from '../../types';
+import { HistoryCostComparisonSection } from './HistoryCostComparisonSection';
 
 interface AnalysisHistoryPanelProps {
   history: AnalysisHistoryEntry[];
   activeHistoryId: string | null;
+  compareRequestKey?: number;
   onSelectEntry: (entryId: string) => void;
   onDeleteEntry: (entryId: string) => void;
 }
@@ -40,6 +42,7 @@ function formatTimestamp(iso: string): string {
 export const AnalysisHistoryPanel: React.FC<AnalysisHistoryPanelProps> = ({
   history,
   activeHistoryId,
+  compareRequestKey = 0,
   onSelectEntry,
   onDeleteEntry,
 }) => {
@@ -49,6 +52,18 @@ export const AnalysisHistoryPanel: React.FC<AnalysisHistoryPanelProps> = ({
   const [rightId, setRightId] = useState<string>('');
 
   const prevLengthRef = React.useRef<number>(history.length);
+  const lastCompareReqRef = React.useRef<number>(compareRequestKey);
+
+  useEffect(() => {
+    if (
+      compareRequestKey > lastCompareReqRef.current &&
+      history.length >= 2
+    ) {
+      lastCompareReqRef.current = compareRequestKey;
+      setIsExpanded(true);
+      setShowCompare(true);
+    }
+  }, [compareRequestKey, history.length]);
 
   // Keep comparison pair defaulted to previous vs active/latest when history grows or ids become invalid
   useEffect(() => {
@@ -120,7 +135,7 @@ export const AnalysisHistoryPanel: React.FC<AnalysisHistoryPanelProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              이전 분석 결과와 현재 결과를 비교할 수 있습니다.
+              저장된 히스토리끼리 총 비용·월평균·항목별 차액 및 증감률을 비교할 수 있습니다.
             </p>
           </div>
         </div>
@@ -140,7 +155,7 @@ export const AnalysisHistoryPanel: React.FC<AnalysisHistoryPanelProps> = ({
               }`}
             >
               <GitCompareArrows className="w-3.5 h-3.5" />
-              <span>{showCompare ? '비교 화면 닫기' : '이전 결과와 비교'}</span>
+              <span>{showCompare ? '비교 화면 닫기' : '히스토리 비용 비교'}</span>
             </button>
           )}
 
@@ -332,6 +347,12 @@ export const AnalysisHistoryPanel: React.FC<AnalysisHistoryPanelProps> = ({
                     </div>
                   </div>
 
+                  {/* Numeric Cost Comparison (Totals, Monthly Avg, Bar Chart, 12/25-item Delta Table) */}
+                  <HistoryCostComparisonSection
+                    leftEntry={leftEntry}
+                    rightEntry={rightEntry}
+                  />
+
                   {/* Comparison Grid */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     {[
@@ -384,38 +405,65 @@ export const AnalysisHistoryPanel: React.FC<AnalysisHistoryPanelProps> = ({
                             </div>
                           </div>
 
-                          {/* Documents Included */}
-                          <div>
-                            <div className="text-[11px] font-bold text-slate-500 mb-1.5">
-                              반영 서류 ({entry.documents.length}건)
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {entry.documents.map((doc) => {
-                                const docKey = doc.originalFileName || doc.name;
-                                const isDiff = !otherDocNames.has(docKey);
-                                return (
-                                  <span
-                                    key={doc.id}
-                                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[6px] border ${
-                                      isDiff
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold'
-                                        : 'bg-slate-50 text-slate-700 border-slate-200'
-                                    }`}
-                                  >
-                                    <FileText className="w-3 h-3 shrink-0" />
-                                    <span className="truncate max-w-[200px]">
-                                      {doc.name}
+                          {/* Documents Included or Tenant Specs */}
+                          {entry.documents.length === 0 && entry.result?.modelUsed?.startsWith('tenant') ? (
+                            <div>
+                              <div className="text-[11px] font-bold text-slate-500 mb-1.5">
+                                적용 이용 조건
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {[
+                                  entry.aidcSpecs.commencementDate && `시작 ${entry.aidcSpecs.commencementDate}`,
+                                  entry.aidcSpecs.usageDuration && `기간 ${entry.aidcSpecs.usageDuration}`,
+                                  entry.aidcSpecs.gpuSystemType &&
+                                    `${entry.aidcSpecs.gpuSystemType}${entry.aidcSpecs.gpuCount ? ` · ${entry.aidcSpecs.gpuCount}개` : ''}`,
+                                  entry.aidcSpecs.storageCapacity && `스토리지 ${entry.aidcSpecs.storageCapacity}`,
+                                  entry.aidcSpecs.diaBandwidth && `회선 ${entry.aidcSpecs.diaBandwidth}`,
+                                ]
+                                  .filter(Boolean)
+                                  .map((chip, cIdx) => (
+                                    <span
+                                      key={cIdx}
+                                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[6px] border bg-slate-50 text-slate-700 border-slate-200"
+                                    >
+                                      {chip}
                                     </span>
-                                    {isDiff && (
-                                      <span className="text-[10px] font-bold text-emerald-700">
-                                        [차이]
-                                      </span>
-                                    )}
-                                  </span>
-                                );
-                              })}
+                                  ))}
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <div>
+                              <div className="text-[11px] font-bold text-slate-500 mb-1.5">
+                                반영 서류 ({entry.documents.length}건)
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {entry.documents.map((doc) => {
+                                  const docKey = doc.originalFileName || doc.name;
+                                  const isDiff = !otherDocNames.has(docKey);
+                                  return (
+                                    <span
+                                      key={doc.id}
+                                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[6px] border ${
+                                        isDiff
+                                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold'
+                                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                                      }`}
+                                    >
+                                      <FileText className="w-3 h-3 shrink-0" />
+                                      <span className="truncate max-w-[200px]">
+                                        {doc.name}
+                                      </span>
+                                      {isDiff && (
+                                        <span className="text-[10px] font-bold text-emerald-700">
+                                          [차이]
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
 
                           {/* Key Metrics */}
                           {entry.result?.keyMetrics && entry.result.keyMetrics.length > 0 ? (

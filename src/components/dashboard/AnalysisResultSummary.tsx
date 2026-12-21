@@ -4,10 +4,12 @@ import type { CustomAnalysisResult } from '../../types';
 
 interface AnalysisResultSummaryProps {
   analysisResult: CustomAnalysisResult | null;
+  isTenant?: boolean;
 }
 
 export const AnalysisResultSummary: React.FC<AnalysisResultSummaryProps> = ({
   analysisResult,
+  isTenant = false,
 }) => {
   if (!analysisResult) {
     return (
@@ -16,7 +18,9 @@ export const AnalysisResultSummary: React.FC<AnalysisResultSummaryProps> = ({
         <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
         <div className="leading-relaxed">
           <strong className="font-bold">분석 결과 없음:</strong>{' '}
-          아직 완료된 분석이 없습니다. 업로드 화면에서 파일을 올리고 누락 항목 선택을 마친 뒤 분석을 실행하면 결과가 표시됩니다.
+          {isTenant
+            ? '아직 계산된 이용 요금 분석 결과가 없습니다. 이용 조건 입력 화면에서 센터·GPU·기간 등을 선택한 뒤 요금을 계산하면 결과와 히스토리가 이곳에 표시됩니다.'
+            : '아직 완료된 분석이 없습니다. 업로드 화면에서 파일을 올리고 누락 항목 선택을 마친 뒤 분석을 실행하면 결과가 표시됩니다.'}
         </div>
       </div>
     );

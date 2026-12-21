@@ -13,6 +13,7 @@ import {
   AnalysisFocusArea,
   AidcProjectSpecs,
   AidcGpuSystemEntry,
+  AnalysisHistoryEntry,
   PromptChatMessage,
   UserAccountType,
 } from '../types';
@@ -60,6 +61,8 @@ interface UploadPageProps {
   onStartAnalysis: () => void;
   onTenantQuoteCompleted: (quote: QuoteResult, warning?: string) => void;
   onBackToLanding: () => void;
+  analysisHistory?: AnalysisHistoryEntry[];
+  onSelectHistoryEntry?: (entryId: string) => void;
 }
 
 export const UploadPage: React.FC<UploadPageProps> = ({
@@ -91,6 +94,8 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   onStartAnalysis,
   onTenantQuoteCompleted,
   onBackToLanding,
+  analysisHistory = [],
+  onSelectHistoryEntry,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [_isReadingLocalFiles, setIsReadingLocalFiles] = useState(false);
@@ -401,7 +406,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
         </>}
 
         {isTenant && TENANT_UI_PREVIEW && <div role="status" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <strong>UI 미리보기 (Mock)</strong> · 백엔드 연결 없이 화면을 테스트합니다. 센터 사양과 견적은 가상 예시이며 실제 분석·저장은 하지 않습니다.
+          <strong>UI 미리보기 (Mock)</strong> · 백엔드 연결 없이 화면을 테스트합니다. 센터 사양과 견적은 가상 예시이며 실제 백엔드 계약 요금은 아닙니다. 계산한 결과는 대시보드 히스토리에 저장됩니다.
         </div>}
         {isTenant && <VirtualCenterSelector centers={centers} selected={aidcSpecs.dataCenterId}
           loading={centersLoading} error={centersError} onSelect={selectCenter}
@@ -428,17 +433,57 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
         {/* 입력이 바뀌면 이전 견적과 진행 중인 요청을 함께 폐기한다. */}
         {isTenant ? (
-          selectedCenter && !centersLoading && !centersError && <TenantQuote
-            key={firebaseUid}
-            uid={firebaseUid}
-            onCompleted={onTenantQuoteCompleted}
-            specs={{
-              ...aidcSpecs,
-              gpuSystemType: gpuSystemEntries[0]?.gpuSystemType ?? aidcSpecs.gpuSystemType,
-              gpuCount: gpuSystemEntries[0]?.gpuCount ?? aidcSpecs.gpuCount,
-              gpuSystems: gpuSystemEntries,
-            }}
-          />
+          <>
+            {selectedCenter && !centersLoading && !centersError && (
+              <TenantQuote
+                key={firebaseUid}
+                uid={firebaseUid}
+                onCompleted={onTenantQuoteCompleted}
+                specs={{
+                  ...aidcSpecs,
+                  gpuSystemType: gpuSystemEntries[0]?.gpuSystemType ?? aidcSpecs.gpuSystemType,
+                  gpuCount: gpuSystemEntries[0]?.gpuCount ?? aidcSpecs.gpuCount,
+                  gpuSystems: gpuSystemEntries,
+                }}
+              />
+            )}
+            {analysisHistory.length > 0 && (
+              <section className="mb-6 rounded-[12px] bg-white border border-slate-200 p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <h2 className="text-sm font-bold text-[#172033]">
+                    저장된 비용 분석 히스토리 ({analysisHistory.length}건)
+                  </h2>
+                </div>
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-[10px] overflow-hidden">
+                  {[...analysisHistory].reverse().slice(0, 10).map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => onSelectHistoryEntry?.(entry.id)}
+                      className="w-full px-4 py-3 text-left hover:bg-blue-50/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="px-2 py-0.5 rounded-[6px] bg-[#172033] text-white font-mono text-xs font-bold tabular-nums shrink-0">
+                          {String(entry.sequenceNumber).padStart(3, '0')}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#172033] truncate">
+                            {entry.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                            {entry.memo || entry.result?.appliedScopeLabel || ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-semibold text-[#2563EB] shrink-0 whitespace-nowrap">
+                        대시보드 보기
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         ) : <>
         <AnalysisRequestSection
           analysisRequest={analysisRequest}
