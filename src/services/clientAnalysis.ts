@@ -175,6 +175,9 @@ export async function requestPreview(
       body: JSON.stringify(specsPayload(specs, datacenterName)), signal,
     }));
   }
+  if (docs.length !== 1 || !/\.xlsx$/i.test(docs[0].originalFileName || docs[0].name)) {
+    throw new Be1RequestError(422, { error: '최종 구축자용 25개 항목 표준 XLSX 한 개만 업로드하세요.', code: 'STANDARD_ONLY', details: [] });
+  }
   const form = new FormData();
   const skipped: string[] = [];
   for (const d of docs) {
@@ -186,17 +189,13 @@ export async function requestPreview(
   }
   if (skipped.length === docs.length) {
     throw new Be1RequestError(422, {
-      error: '원본 파일이 있는 문서가 없습니다. 샘플 문서 대신 CSV·DOCX·PDF 파일을 직접 업로드하세요.',
+      error: '원본 표준 XLSX 파일을 직접 업로드하세요.',
       code: 'NO_FILE_CONTENT',
       details: skipped,
     });
   }
   form.append('specs', JSON.stringify(specsPayload(specs, datacenterName)));
-  const standard = docs.some(d => /\.xlsx$/i.test(d.originalFileName || d.name));
-  if (standard && docs.length !== 1) {
-    throw new Be1RequestError(422, { error: '표준 XLSX는 단독으로 업로드하세요.', code: 'STANDARD_ONLY', details: [] });
-  }
-  const res = await fetch(standard ? '/v1/intake/standard-preview' : '/v1/intake/preview', { method: 'POST', headers: await operatorHeaders(), body: form, signal });
+  const res = await fetch('/v1/intake/standard-preview', { method: 'POST', headers: await operatorHeaders(), body: form, signal });
   return parse<Be1Preview>(res);
 }
 
