@@ -36,6 +36,7 @@ export interface Be1Estimate {
 
 export interface Be1Preview {
   intake_id: string;
+  simulation?: boolean;
   expires_at: number;
   files: Array<{ name: string; kind: string; size_bytes: number; tables_found: number; items_found: number[]; periods_found: string[]; warnings: string[] }>;
   period_granularity: string | null;
@@ -130,6 +131,7 @@ export function specsPayload(specs: AidcProjectSpecs, datacenterName?: string) {
 
   return {
     datacenterName: datacenterName || undefined,
+    dataCenterId: specs.dataCenterId || undefined,
     commencementDate: specs.commencementDate || undefined,
     usageDuration: specs.usageDuration || undefined,
     gpuDepreciationYears: specs.gpuDepreciationYears ?? 5,
@@ -167,6 +169,12 @@ export async function requestPreview(
   signal?: AbortSignal
 ): Promise<Be1Preview> {
   validateRows(specs);
+  if (specs.dataCenterId) {
+    return parse<Be1Preview>(await fetch('/v1/intake/virtual-preview', {
+      method: 'POST', headers: {'Content-Type': 'application/json', ...await operatorHeaders()},
+      body: JSON.stringify(specsPayload(specs, datacenterName)), signal,
+    }));
+  }
   const form = new FormData();
   const skipped: string[] = [];
   for (const d of docs) {
@@ -330,9 +338,9 @@ export type VirtualCenter = {
   costAssumptionNote: string;
 };
 
-export async function listVirtualCenters(signal: AbortSignal): Promise<VirtualCenter[]> {
+export async function listVirtualCenters(signal: AbortSignal, requireBackend = false): Promise<VirtualCenter[]> {
   signal.throwIfAborted();
-  if (TENANT_UI_PREVIEW) return mockVirtualCenters();
+  if (TENANT_UI_PREVIEW && !requireBackend) return mockVirtualCenters();
   const centers = await parse<VirtualCenter[]>(await fetch('/v1/usage/centers', { signal, cache: 'no-store' }));
   if (!Array.isArray(centers) || !['A', 'B'].every(id => centers.some(c => c.id === id && c.gpuSystems?.length && c.costAssumptions?.length === 25))) {
     throw new Error('가상 센터 사양을 불러올 수 없습니다. 최신 BE 서버를 확인하세요.');

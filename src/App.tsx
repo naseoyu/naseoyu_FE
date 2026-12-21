@@ -235,7 +235,7 @@ export default function App() {
         return;
       }
       setCurrentPage('upload');
-      if (effectiveAccountType === 'operator' && uploadedDocs.length > 0) setIsBe1ModalOpen(true);
+      if (effectiveAccountType === 'operator' && (uploadedDocs.length > 0 || aidcSpecs.dataCenterId)) setIsBe1ModalOpen(true);
       scrollToTop();
       return;
     }
@@ -375,7 +375,7 @@ export default function App() {
   );
 
   const handleStartAnalysis = () => {
-    if (uploadedDocs.length === 0) return;
+    if (uploadedDocs.length === 0 && !aidcSpecs.dataCenterId) return;
     const nextRunKey = Math.max(analysisRunKey + 1, Date.now());
     setIsAdditionalRun(false);
     setAddedDocCount(0);
@@ -395,7 +395,7 @@ export default function App() {
   };
 
   const handleStartAdditionalAnalysis = (payload: AdditionalAnalysisPayload) => {
-    const baseDocs = uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
+    const baseDocs = aidcSpecs.dataCenterId ? [] : uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
     const mergedDocs = payload.includeExistingDocs
       ? [
           ...baseDocs,
@@ -406,6 +406,7 @@ export default function App() {
       : [...payload.newDocs];
 
     if (mergedDocs.length === 0) return;
+    setAidcSpecs(prev => ({...prev, dataCenterId: undefined}));
 
     // Ensure the initial/baseline analysis is recorded in history before launching the additional run
     const hasBaselineInHistory = analysisHistory.some(
@@ -471,7 +472,7 @@ export default function App() {
     (result: CustomAnalysisResult | null) => {
       setAnalysisResult(result);
 
-      const snapshotDocs = uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
+      const snapshotDocs = aidcSpecs.dataCenterId ? [] : uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
 
       setAnalysisHistory((prev) => {
         const existingIndex = prev.findIndex((item) => item.runKey === analysisRunKey);
@@ -490,7 +491,7 @@ export default function App() {
             : 1;
         const seqLabel = String(nextSequence).padStart(3, '0');
         const resolvedTitle =
-          analysisTitle.trim() ||
+          (aidcSpecs.dataCenterId ? `${aidcSpecs.dataCenterId}센터 가상 시뮬레이션` : analysisTitle.trim()) ||
           (snapshotDocs[0]?.name
             ? `${snapshotDocs[0].name} 분석`
             : `데이터센터 비용 분석 #${seqLabel}`);
@@ -530,7 +531,7 @@ export default function App() {
   );
 
   const handleProceedToDashboard = () => {
-    const snapshotDocs = uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
+    const snapshotDocs = aidcSpecs.dataCenterId ? [] : uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
     const alreadyRecorded = analysisHistory.some(
       (e) => e.runKey === analysisRunKey || e.id === activeHistoryId
     );
@@ -543,7 +544,7 @@ export default function App() {
             : 1;
         const seqLabel = String(nextSequence).padStart(3, '0');
         const resolvedTitle =
-          analysisTitle.trim() ||
+          (aidcSpecs.dataCenterId ? `${aidcSpecs.dataCenterId}센터 가상 시뮬레이션` : analysisTitle.trim()) ||
           (snapshotDocs[0]?.name
             ? `${snapshotDocs[0].name} 분석`
             : `데이터센터 비용 분석 #${seqLabel}`);
@@ -666,7 +667,7 @@ export default function App() {
       titleToCheck: string = analysisTitle
     ) => {
       intakeAbortRef.current?.abort();
-      if (docsToCheck.length === 0) {
+      if (docsToCheck.length === 0 && !specsToCheck.dataCenterId) {
         setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
         return;
       }
@@ -721,7 +722,7 @@ export default function App() {
 
   useEffect(() => {
     // 계정 전환 또는 이력 복원 시 이용자 서류가 자동으로 운영자 분석에 전송되지 않게 한다.
-    if (effectiveAccountType !== 'operator') {
+    if (effectiveAccountType !== 'operator' || aidcSpecs.dataCenterId) {
       intakeAbortRef.current?.abort();
       lastAutoDocKeyRef.current = '';
       setBe1IntakeState(INITIAL_BE1_INTAKE_STATE);
@@ -943,7 +944,7 @@ export default function App() {
     )
       setFocusArea('maintenance');
 
-    if (runAnalysis && uploadedDocs.length > 0) {
+    if (runAnalysis && effectiveAccountType === "operator" && (uploadedDocs.length > 0 || aidcSpecs.dataCenterId)) {
       setIsAdditionalRun(false);
       setAddedDocCount(0);
       setAnalysisRunKey((k) => Math.max(k + 1, Date.now()));
@@ -959,7 +960,7 @@ export default function App() {
     currentPage === 'dashboard_preview';
 
   const activeDocs =
-    uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
+    aidcSpecs.dataCenterId ? [] : uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
 
   if (firestoreFatalError) {
     throw firestoreFatalError;
@@ -1000,7 +1001,6 @@ export default function App() {
             <div className="flex-1">
               <LandingPage
                 onStartUpload={handleStartUpload}
-                onSelectPreset={handleSelectPreset}
                 authUser={authUser}
                 savedHistoryCount={analysisHistory.length}
                 isAuthPopupOpen={isAuthPopupOpen}

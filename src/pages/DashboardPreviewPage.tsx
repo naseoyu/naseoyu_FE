@@ -109,6 +109,7 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
           activeSeqLabel={activeSeqLabel}
           uploadedDocs={uploadedDocs}
           appliedScope={appliedScope}
+          virtualCenterLabel={aidcSpecs.dataCenterId ? `${aidcSpecs.dataCenterId}센터 (${aidcSpecs.dataCenterId === "A" ? "공기냉각" : "액체냉각"}) 모델 추정` : undefined}
           showAdditionalPanel={showAdditionalPanel}
           historyCount={analysisHistory.length}
           onToggleAdditionalPanel={() => setShowAdditionalPanel((v) => !v)}
@@ -138,6 +139,10 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
           onSelectEntry={onSelectHistoryEntry}
           onDeleteEntry={onDeleteHistoryEntry}
         />
+
+        {aidcSpecs.dataCenterId && <div role="status" className="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+          <strong>가상 센터 비용 시뮬레이션</strong> · 실제 결산 내역이 아닌 기준 모델의 추정 원가입니다. 선택 GPU 구성에 배분한 비용이며 가동 이전 비용도 포함합니다.
+        </div>}
 
         {/* AIDC Specs Summary (shown only when specs are entered) */}
         <AidcSpecsSummaryCard aidcSpecs={aidcSpecs} />

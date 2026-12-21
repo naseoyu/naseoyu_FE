@@ -10,16 +10,17 @@ interface Props {
   error: string;
   onSelect: (center: VirtualCenter) => void;
   onRetry: () => void;
+  operator?: boolean;
 }
 
-export function VirtualCenterSelector({ centers, selected, loading, error, onSelect, onRetry }: Props) {
+export function VirtualCenterSelector({ centers, selected, loading, error, onSelect, onRetry, operator = false }: Props) {
   return (
     <section className="card-enterprise p-6 sm:p-8 mb-8 bg-white" aria-labelledby="virtual-center-title">
       <div className="flex items-start gap-3 mb-5">
         <div className="w-9 h-9 rounded-[10px] bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0"><Server className="w-5 h-5" /></div>
         <div>
-          <h2 id="virtual-center-title" className="text-base font-bold text-[#172033]">이용할 가상 데이터센터 선택</h2>
-          <p className="text-xs text-slate-600 mt-1">냉각 방식과 사용할 GPU에 맞는 센터를 선택하세요.</p>
+          <h2 id="virtual-center-title" className="text-base font-bold text-[#172033]">{operator ? "구축자 가상 데이터센터 시뮬레이션" : "이용할 가상 데이터센터 선택"}</h2>
+          <p className="text-xs text-slate-600 mt-1">{operator ? "A/B센터의 고정 수전·IT 용량, 냉각 방식 및 비용 기준을 사용합니다. 서류 업로드 없이 GPU 구성을 분석할 수 있습니다." : "냉각 방식과 사용할 GPU에 맞는 센터를 선택하세요."}</p>
         </div>
       </div>
       {loading && <p role="status" className="text-sm text-slate-500">데이터센터 사양을 불러오는 중…</p>}
@@ -46,7 +47,7 @@ export function VirtualCenterSelector({ centers, selected, loading, error, onSel
             <div className="mt-4 mb-4">
               <span className="text-[11px] font-semibold text-slate-500">지원 GPU 시스템</span>
               <div className="flex flex-wrap gap-1.5 mt-1.5">
-                {(isAir ? ['H100', 'H200'] : ['GB200', 'GB300', 'NVL72']).map(model =>
+                {center.gpuSystems.map(gpu => gpu.name.replace(/^\d+_/, '')).map(model =>
                   <span key={model} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700">{model}</span>
                 )}
               </div>

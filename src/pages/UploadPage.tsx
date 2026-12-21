@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import {
   UploadedDataCenterDoc,
-  PresetSampleDoc,
   AnalysisTimeframe,
   AnalysisFocusArea,
   AidcProjectSpecs,
@@ -122,11 +121,11 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   const [centersError, setCentersError] = useState('');
   const [centerRetry, setCenterRetry] = useState(0);
   React.useEffect(() => {
-    if (!isTenant) return;
+    if (!isTenant && !isOperator) return;
     const controller = new AbortController();
     setCentersLoading(true);
     setCentersError('');
-    listVirtualCenters(controller.signal).then(items => {
+    listVirtualCenters(controller.signal, isOperator).then(items => {
       if (!controller.signal.aborted) setCenters(items);
     }).catch(error => {
       if (!controller.signal.aborted) {
@@ -137,15 +136,24 @@ export const UploadPage: React.FC<UploadPageProps> = ({
       if (!controller.signal.aborted) setCentersLoading(false);
     });
     return () => controller.abort();
-  }, [isTenant, centerRetry]);
-  const selectedCenter = isTenant ? centers.find(center => center.id === aidcSpecs.dataCenterId) : undefined;
+  }, [isTenant, isOperator, centerRetry]);
+  const selectedCenter = centers.find(center => center.id === aidcSpecs.dataCenterId);
+  const isVirtualOperator = isOperator && Boolean(aidcSpecs.dataCenterId);
   const selectCenter = (center: VirtualCenter) => {
     if (aidcSpecs.dataCenterId === center.id) return;
-    // 센터를 바꾸면 호환되지 않는 GPU와 기존 견적을 초기화한다.
+    // 가상 구축은 직접 입력 없이도 기본 예시로 즉시 계산할 수 있다.
+    const first = isOperator ? center.gpuSystems[0]?.name ?? '' : '';
+    const gpu = GPU_SYSTEM_SPECS[first];
+    const commencementDate = aidcSpecs.commencementDate || '2027-01-01';
+    const usageDuration = aidcSpecs.usageDuration || '36개월';
+    const storageCapacity = aidcSpecs.storageCapacity || '표준형 권장 스토리지 필요량';
+    const entry = { id: 'gpu-sys-1', gpuSystemType: first, gpuCount: isOperator ? '1' : '', gpuConfig: gpu?.gpuConfig ?? '', gpuCoolingType: gpu?.coolingType ?? '' };
     onChangeAidcSpecs({
-      ...aidcSpecs, dataCenterId: center.id, gpuSystemType: '', gpuConfig: '', gpuCoolingType: '',
-      gpuCount: '', storagePerGpuRequirement: '',
-      gpuSystems: [{ id: 'gpu-sys-1', gpuSystemType: '', gpuCount: '' }],
+      ...aidcSpecs, dataCenterId: center.id, gpuSystemType: first, gpuConfig: entry.gpuConfig, gpuCoolingType: entry.gpuCoolingType,
+      gpuCount: entry.gpuCount, gpuSystems: [entry],
+      storagePerGpuRequirement: isOperator ? resolveStoragePerGpuRequirement(first, storageCapacity) : '',
+      ...(isOperator ? { commencementDate, usageDuration, usageEndDate: calculateUsageEndDate(commencementDate, usageDuration) ?? '',
+        storageCapacity, diaBandwidth: aidcSpecs.diaBandwidth || '5 Gbps', gpuDepreciationYears: aidcSpecs.gpuDepreciationYears ?? 5 } : {}),
     });
   };
   const rawGpuSystemEntries: AidcGpuSystemEntry[] =
@@ -185,7 +193,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   };
 
   const handleAddGpuSystem = () => {
-    if (!isOperator) return;
+    if (!isOperator || gpuSystemEntries.length >= (selectedCenter?.gpuSystems.length ?? 12)) return;
     syncGpuSystems([...gpuSystemEntries, { id: crypto.randomUUID(), gpuSystemType: '', gpuCount: '' }]);
   };
 
@@ -287,32 +295,6 @@ export const UploadPage: React.FC<UploadPageProps> = ({
     e.target.value = '';
   };
 
-  const handleTogglePreset = (preset: PresetSampleDoc) => {
-    setErrorMessage(null);
-    const exists = uploadedDocs.some((d) => d.id === preset.id);
-    if (exists) {
-      onRemoveDoc(preset.id);
-      return;
-    }
-
-    const customTitleInput = pendingDocTitle.trim();
-    const doc: UploadedDataCenterDoc = {
-      id: preset.id,
-      name: customTitleInput || preset.label || preset.name,
-      originalFileName: preset.name,
-      isCustomTitle: Boolean(customTitleInput),
-      sizeBytes: preset.fileSizeBytes,
-      uploadedAt: new Date(),
-      pageCount: preset.pageCount,
-      sourceType: 'preset_sample',
-      documentSummary: preset.summary,
-    };
-    onAddDocs([doc]);
-    if (customTitleInput) {
-      setPendingDocTitle('');
-    }
-  };
-
   const handleApplyExample = (example: string) => {
     if (!analysisRequest.trim()) {
       onChangeAnalysisRequest(example);
@@ -356,7 +338,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             {isTenant ? 'GPU·데이터센터 이용 요금 견적' : '분석할 데이터센터 서류와 요청 사항을 입력하세요'}
           </h1>
           <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            {isTenant ? (TENANT_UI_PREVIEW ? '서류 없이 매월 1일 기준으로 이용 조건을 입력하세요.' : '서류 없이 매월 1일 기준으로 이용 조건과 원가 가산율을 입력하세요.') : '구축자 25개 항목 표준 XLSX 한 개 또는 CSV·DOCX·PDF를 올리세요. XLSX는 시작일·기간·냉각 방식·감가상각 기간·회선 대역폭을 화면과 일치시켜 주세요.'}
+            {isTenant ? (TENANT_UI_PREVIEW ? '서류 없이 매월 1일 기준으로 이용 조건을 입력하세요.' : '서류 없이 매월 1일 기준으로 이용 조건과 원가 가산율을 입력하세요.') : '가상 A/B센터의 고정 사양으로 바로 시뮬레이션하거나, 실제 서류를 업로드해 맞춤 분석하세요.'}
           </p>
         </div>
 
@@ -368,7 +350,18 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           </div>
         )}
 
-        {!isTenant && <>
+        {isOperator && <>
+          <VirtualCenterSelector centers={centers} selected={aidcSpecs.dataCenterId} loading={centersLoading} error={centersError}
+            onSelect={selectCenter} onRetry={() => setCenterRetry(n => n + 1)} operator />
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <button type="button" aria-pressed={!isVirtualOperator} onClick={() => onChangeAidcSpecs({...aidcSpecs, dataCenterId: undefined})}
+              className={`rounded-xl border px-4 py-3 text-sm font-semibold ${!isVirtualOperator ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700'}`}>
+              실제 서류 업로드로 분석
+            </button>
+            {isVirtualOperator && <p className="text-xs text-slate-600">가상 센터 고정 사양 적용 · 서류 없이 계산 · GPU 구성 및 기간 수정 가능{uploadedDocs.length > 0 ? ' · 기존 첨부 파일은 이번 계산에 사용하지 않습니다.' : ''}</p>}
+          </div>
+        </>}
+        {!isTenant && !isVirtualOperator && <>
         <input
           ref={fileInputRef}
           type="file"
@@ -396,7 +389,6 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           onClearDocs={onClearDocs}
           onRemoveDoc={onRemoveDoc}
           onUpdateDocTitle={onUpdateDocTitle}
-          onTogglePreset={handleTogglePreset}
           onCheckIntake={onCheckIntake}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
@@ -412,7 +404,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           loading={centersLoading} error={centersError} onSelect={selectCenter}
           onRetry={() => setCenterRetry(n => n + 1)} />}
         {/* AIDC Infrastructure & Operation Specifications Card */}
-        {(!isTenant || (selectedCenter && !centersLoading && !centersError)) && <AidcSpecsFormSection
+        {((!isTenant && !isVirtualOperator) || (selectedCenter && !centersLoading && !centersError)) && <AidcSpecsFormSection
           aidcSpecs={aidcSpecs}
           isOperator={isOperator}
           isTenant={isTenant}
@@ -508,15 +500,15 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           {!isTenant && <button
             type="button"
             onClick={onStartAnalysis}
-            disabled={uploadedDocs.length === 0 || be1IntakeState.status === 'checking'}
+            disabled={(!isVirtualOperator && uploadedDocs.length === 0) || (isVirtualOperator && (!selectedCenter || centersLoading || Boolean(centersError))) || be1IntakeState.status === 'checking'}
             className={`flex items-center gap-2 px-8 py-3.5 text-sm font-semibold rounded-[12px] transition-all ${
-              uploadedDocs.length > 0
+              (isVirtualOperator || uploadedDocs.length > 0)
                 ? 'bg-[#2563EB] text-white hover:bg-blue-700 shadow-xs cursor-pointer'
                 : 'bg-slate-200 text-slate-400 cursor-not-allowed'
             }`}
           >
             <span>
-              {be1IntakeState.status === 'checking' ? '서류 확인 중…' : uploadedDocs.length > 0
+              {be1IntakeState.status === 'checking' ? '서류 확인 중…' : isVirtualOperator ? '가상 센터 비용 분석 시작' : uploadedDocs.length > 0
                 ? `${uploadedDocs.length}건 서류 맞춤 분석 시작`
                 : '서류를 먼저 업로드하세요'}
             </span>

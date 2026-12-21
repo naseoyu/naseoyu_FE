@@ -4,23 +4,19 @@ import {
   Cpu,
   BarChart3,
   TrendingDown,
-  ChevronRight,
   LogIn,
   LogOut,
   History,
   UserCheck,
 } from 'lucide-react';
-import { SAMPLE_DATA_CENTER_PRESETS } from '../../data/costTaxonomyData';
 import {
   AuthUser,
-  PresetSampleDoc,
   USER_ACCOUNT_TYPE_META,
 } from '../../types';
 import { AuthPopup } from '../auth/AuthPopup';
 
 interface LandingHeroSectionProps {
   onStartUpload: () => void;
-  onSelectPreset: (preset: PresetSampleDoc) => void;
   authUser: AuthUser | null;
   savedHistoryCount: number;
   isAuthPopupOpen: boolean;
@@ -33,7 +29,6 @@ interface LandingHeroSectionProps {
 
 export const LandingHeroSection: React.FC<LandingHeroSectionProps> = ({
   onStartUpload,
-  onSelectPreset,
   authUser,
   savedHistoryCount,
   isAuthPopupOpen,
@@ -74,15 +69,6 @@ export const LandingHeroSection: React.FC<LandingHeroSectionProps> = ({
             >
               <span>분석 시작하기</span>
               <ArrowRight className="w-5 h-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelectPreset(SAMPLE_DATA_CENTER_PRESETS[0])}
-              className="flex items-center gap-2 px-6 py-4 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-[12px] transition-all cursor-pointer"
-            >
-              <span>H100 512기 샘플로 즉시 체험</span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
             </button>
 
             {!authUser ? (

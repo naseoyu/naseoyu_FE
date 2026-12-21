@@ -63,7 +63,7 @@ export const EstimateReviewSection: React.FC<EstimateReviewSectionProps> = ({
       {/* 1. 데이터 확인 */}
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-bold text-[#172033]">1. 추출된 데이터 확인</h3>
+          <h3 className="text-xs font-bold text-[#172033]">{preview.simulation ? "1. 가상 센터 모델 계산 확인" : "1. 추출된 데이터 확인"}</h3>
           {blocking.length === 0 ? (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 shrink-0">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -76,6 +76,7 @@ export const EstimateReviewSection: React.FC<EstimateReviewSectionProps> = ({
             </span>
           )}
         </div>
+        {preview.simulation && <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800">서류 없이 계산된 가상 비용입니다. 실제 결산값은 없으며 25개 추정 항목이 기본 선택됩니다.</p>}
         <div className="grid sm:grid-cols-2 gap-2">
           {preview.files.map((f) => (
             <div key={f.name} className="p-3 rounded-[10px] border border-slate-200 bg-slate-50 text-[11px] text-slate-600">
@@ -143,7 +144,7 @@ export const EstimateReviewSection: React.FC<EstimateReviewSectionProps> = ({
           )}
         </div>
         <p className="text-xs text-slate-600 leading-relaxed">
-          {preview.files.some(file => file.kind === 'xlsx')
+          {!preview.simulation && preview.files.some(file => file.kind === 'xlsx')
             ? '단가·비율을 월 금액으로 환산한 값과 공란의 추천값은 선택해야 합계에 포함됩니다. 선택하지 않은 항목은 공란으로 남습니다.'
             : '공란의 추천값을 분석에 포함할지 선택해 주세요.'}
         </p>

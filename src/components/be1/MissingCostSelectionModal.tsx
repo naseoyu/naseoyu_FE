@@ -121,8 +121,8 @@ export const MissingCostSelectionModal: React.FC<Props> = ({
 
   const applyPreview = (p: Be1Preview) => {
     setPreview(p);
-    // 자동 적용 금지: 모든 추정값은 '제외'(false)로 시작
-    setSelections(Object.fromEntries(p.estimates.filter(isSelectable).map((e) => [e.estimate_id, false])));
+    // 실제 서류 추정값은 제외로 시작하고, 가상 시뮬레이션은 선택된 모델값을 기본 표시한다. 확정은 사용자 동의 후에만.
+    setSelections(Object.fromEntries(p.estimates.filter(isSelectable).map((e) => [e.estimate_id, Boolean(p.simulation)])));
     setStep('review');
   };
 

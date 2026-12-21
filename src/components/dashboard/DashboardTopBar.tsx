@@ -16,6 +16,7 @@ interface DashboardTopBarProps {
   historyCount: number;
   isTenant?: boolean;
   tenantCenterLabel?: string;
+  virtualCenterLabel?: string;
   onToggleAdditionalPanel: () => void;
   onScrollToHistory: () => void;
   onOpenCompare?: () => void;
@@ -32,6 +33,7 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({
   historyCount,
   isTenant = false,
   tenantCenterLabel,
+  virtualCenterLabel,
   onToggleAdditionalPanel,
   onScrollToHistory,
   onOpenCompare,
@@ -58,10 +60,10 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({
           데이터센터 맞춤 비용 분석 및 예측 결과
         </h1>
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1.5 tabular-nums">
-          {isTenant ? (
+          {(isTenant || virtualCenterLabel) ? (
             <>
               <span>
-                산출 기준 <strong className="text-slate-800">{tenantCenterLabel || '가상 데이터센터'}</strong>
+                산출 기준 <strong className="text-slate-800">{virtualCenterLabel || tenantCenterLabel || '가상 데이터센터'}</strong>
               </span>
               <span aria-hidden="true">·</span>
               <span>적용 조건: {appliedScope}</span>

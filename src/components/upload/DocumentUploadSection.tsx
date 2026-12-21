@@ -9,9 +9,8 @@ import {
   NotebookPen,
 } from 'lucide-react';
 import type { Be1AnalysisRunState, Be1IntakeCheckState } from '../../services/clientAnalysis';
-import type { PresetSampleDoc, UploadedDataCenterDoc } from '../../types';
+import type { UploadedDataCenterDoc } from '../../types';
 import { formatFileSize } from '../../utils/uploadHelpers';
-import { PresetSampleSelector } from './PresetSampleSelector';
 import { Be1IntakeStepCard } from './Be1IntakeStepCard';
 
 interface DocumentUploadSectionProps {
@@ -31,7 +30,6 @@ interface DocumentUploadSectionProps {
   onClearDocs: () => void;
   onRemoveDoc: (docId: string) => void;
   onUpdateDocTitle: (docId: string, newTitle: string, isCustomTitle?: boolean) => void;
-  onTogglePreset: (preset: PresetSampleDoc) => void;
   onCheckIntake: () => void;
   onDragOver: (e: React.DragEvent) => void;
   onDragLeave: (e: React.DragEvent) => void;
@@ -55,7 +53,6 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   onClearDocs,
   onRemoveDoc,
   onUpdateDocTitle,
-  onTogglePreset,
   onCheckIntake,
   onDragOver,
   onDragLeave,
@@ -339,12 +336,6 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
           </div>
         </div>
       )}
-
-      {/* Multi-select Presets */}
-      <PresetSampleSelector
-        uploadedDocs={uploadedDocs}
-        onTogglePreset={onTogglePreset}
-      />
 
       {/* 단계별 LLM 분석 프로세스 (STEP 1만 업로드 화면에 배치, STEP 2·3은 분석 실행 단계) */}
       <Be1IntakeStepCard
