@@ -1,4 +1,5 @@
 import { requestTenantQuote, saveQuote, listVirtualCenters, type VirtualCenter, type QuoteResult } from '../services/clientAnalysis';
+import { TENANT_UI_PREVIEW } from '../services/mockTenant';
 import React, { useState, useRef } from 'react';
 import {
   ArrowRight,
@@ -12,6 +13,7 @@ import {
   AnalysisFocusArea,
   AidcProjectSpecs,
   AidcGpuSystemEntry,
+  AnalysisHistoryEntry,
   PromptChatMessage,
   UserAccountType,
 } from '../types';
@@ -59,6 +61,8 @@ interface UploadPageProps {
   onChangeAidcSpecs: (specs: AidcProjectSpecs) => void;
   onStartAnalysis: () => void;
   onBackToLanding: () => void;
+  analysisHistory?: AnalysisHistoryEntry[];
+  onSelectHistoryEntry?: (entryId: string) => void;
 }
 
 export const UploadPage: React.FC<UploadPageProps> = ({
@@ -90,6 +94,8 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   onChangeAidcSpecs,
   onStartAnalysis,
   onBackToLanding,
+  analysisHistory = [],
+  onSelectHistoryEntry,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [_isReadingLocalFiles, setIsReadingLocalFiles] = useState(false);
@@ -350,7 +356,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             {isTenant ? 'GPU·데이터센터 이용 요금 견적' : '분석할 데이터센터 서류와 요청 사항을 입력하세요'}
           </h1>
           <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            {isTenant ? '서류 없이 매월 1일 기준으로 이용 조건과 목표 마진율을 입력하세요.' : '구축자 25개 항목 표준 XLSX 한 개 또는 CSV·DOCX·PDF를 올리세요. XLSX는 시작일·기간·냉각 방식·감가상각 기간·회선 대역폭을 화면과 일치시켜 주세요.'}
+            {isTenant ? (TENANT_UI_PREVIEW ? '서류 없이 매월 1일 기준으로 이용 조건을 입력하세요.' : '서류 없이 매월 1일 기준으로 이용 조건과 원가 가산율을 입력하세요.') : '구축자 25개 항목 표준 XLSX 한 개 또는 CSV·DOCX·PDF를 올리세요. XLSX는 시작일·기간·냉각 방식·감가상각 기간·회선 대역폭을 화면과 일치시켜 주세요.'}
           </p>
         </div>
 
@@ -399,6 +405,9 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
         </>}
 
+        {isTenant && TENANT_UI_PREVIEW && <div role="status" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <strong>UI 미리보기 (Mock)</strong> · 백엔드 연결 없이 화면을 테스트합니다. 센터 사양과 견적은 가상 예시이며 실제 백엔드 계약 요금은 아닙니다. 계산한 결과는 현재 세션의 미리보기 히스토리에만 보관됩니다.
+        </div>}
         {isTenant && <VirtualCenterSelector centers={centers} selected={aidcSpecs.dataCenterId}
           loading={centersLoading} error={centersError} onSelect={selectCenter}
           onRetry={() => setCenterRetry(n => n + 1)} />}
@@ -424,16 +433,57 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
         {/* 입력이 바뀌면 이전 견적과 진행 중인 요청을 함께 폐기한다. */}
         {isTenant ? (
-          selectedCenter && !centersLoading && !centersError && <QuoteForm onQuote={onQuote}
-            key={JSON.stringify([firebaseUid, aidcSpecs])}
-            uid={firebaseUid}
-            specs={{
-              ...aidcSpecs,
-              gpuSystemType: gpuSystemEntries[0]?.gpuSystemType ?? aidcSpecs.gpuSystemType,
-              gpuCount: gpuSystemEntries[0]?.gpuCount ?? aidcSpecs.gpuCount,
-              gpuSystems: gpuSystemEntries,
-            }}
-          />
+          <>
+            {selectedCenter && !centersLoading && !centersError && (
+              <QuoteForm
+                key={JSON.stringify([firebaseUid, aidcSpecs])}
+                uid={firebaseUid}
+                onQuote={onQuote}
+                specs={{
+                  ...aidcSpecs,
+                  gpuSystemType: gpuSystemEntries[0]?.gpuSystemType ?? aidcSpecs.gpuSystemType,
+                  gpuCount: gpuSystemEntries[0]?.gpuCount ?? aidcSpecs.gpuCount,
+                  gpuSystems: gpuSystemEntries,
+                }}
+              />
+            )}
+            {TENANT_UI_PREVIEW && analysisHistory.length > 0 && (
+              <section className="mb-6 rounded-[12px] bg-white border border-slate-200 p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <h2 className="text-sm font-bold text-[#172033]">
+                    미리보기 견적 이력 (현재 세션) ({analysisHistory.length}건)
+                  </h2>
+                </div>
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-[10px] overflow-hidden">
+                  {[...analysisHistory].reverse().slice(0, 10).map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => onSelectHistoryEntry?.(entry.id)}
+                      className="w-full px-4 py-3 text-left hover:bg-blue-50/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="px-2 py-0.5 rounded-[6px] bg-[#172033] text-white font-mono text-xs font-bold tabular-nums shrink-0">
+                          {String(entry.sequenceNumber).padStart(3, '0')}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#172033] truncate">
+                            {entry.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                            {entry.memo || entry.result?.appliedScopeLabel || ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-semibold text-[#2563EB] shrink-0 whitespace-nowrap">
+                        대시보드 보기
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         ) : <>
         <AnalysisRequestSection
           analysisRequest={analysisRequest}
@@ -497,8 +547,8 @@ function QuoteForm({ specs, uid, onQuote }: Pick<UploadPageProps, 'onQuote'> & {
     try {
       const response = await requestTenantQuote(specs, controller.signal, uid);
       if (controller.signal.aborted) return;
-      let notice = uid ? '회원 이력에 저장했습니다.' : '게스트 견적은 현재 화면을 종료하면 저장되지 않습니다.';
-      if (uid) {
+      let notice = TENANT_UI_PREVIEW ? 'UI 미리보기 결과이며 서버에 저장하지 않습니다.' : uid ? '회원 이력에 저장했습니다.' : '게스트 견적은 현재 화면을 종료하면 저장되지 않습니다.';
+      if (uid && !TENANT_UI_PREVIEW) {
         try {
           await saveQuote(uid, response, controller.signal);
 
@@ -519,7 +569,7 @@ function QuoteForm({ specs, uid, onQuote }: Pick<UploadPageProps, 'onQuote'> & {
     <section className="mb-6 rounded-xl bg-white p-6" aria-live="polite">
       <button type="button" disabled={busy} onClick={calculate}
         className="rounded-xl bg-blue-600 text-white px-5 py-3 disabled:opacity-50">
-        {busy ? '계산 중…' : '이용 요금 계산'}
+        {busy ? '계산 중…' : TENANT_UI_PREVIEW ? '예시 이용 요금 계산' : '이용 요금 계산'}
       </button>
       {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
     </section>

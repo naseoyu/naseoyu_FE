@@ -1,4 +1,7 @@
 import { TenantDashboard } from './pages/TenantDashboard';
+import { TenantMockDashboard } from './pages/TenantMockDashboard';
+import { TENANT_UI_PREVIEW } from './services/mockTenant';
+import { buildTenantDashboardBundle } from './services/tenantDashboardBuilder';
 import type { QuoteResult } from './services/clientAnalysis';
 /**
  * @license
@@ -625,7 +628,36 @@ export default function App() {
 
   const tenantOwner = effectiveAccountType === 'tenant' ? (authUser?.id ?? 'guest') : null;
   const [estimate, setEstimate] = useState<{owner: string; value: QuoteResult; notice: string} | null>(null);
-  useEffect(() => { setEstimate(null); }, [tenantOwner]);
+  const [previewHistory, setPreviewHistory] = useState<AnalysisHistoryEntry[]>([]);
+  const [previewActiveId, setPreviewActiveId] = useState<string | null>(null);
+  const previewActive = previewHistory.find(e => e.id === previewActiveId);
+  useEffect(() => { setEstimate(null); setPreviewHistory([]); setPreviewActiveId(null); }, [tenantOwner]);
+  const selectPreview = (id: string) => {
+    const entry = previewHistory.find(e => e.id === id);
+    if (!entry) return;
+    setPreviewActiveId(id);
+    setAidcSpecs(entry.aidcSpecs);
+    setCurrentPage('dashboard_preview');
+    scrollToTop();
+  };
+  const deletePreview = (id: string) => {
+    const next = previewHistory.filter(e => e.id !== id);
+    setPreviewHistory(next);
+    if (previewActiveId === id) setPreviewActiveId(next.at(-1)?.id ?? null);
+  };
+  const recordPreview = (quote: QuoteResult) => {
+    const bundle = buildTenantDashboardBundle(quote);
+    const id = crypto.randomUUID();
+    const entry: AnalysisHistoryEntry = {
+      id, runKey: Date.now(), sequenceNumber: Math.max(0, ...previewHistory.map(e => e.sequenceNumber)) + 1,
+      title: bundle.title, memo: bundle.memo, analysisRequest: '', timeframe: 'all', focusArea: 'all',
+      aidcSpecs: bundle.aidcSpecs, documents: [],
+      result: {...bundle.result, ...(bundle.monthlyElectricity ? {monthlyElectricity: bundle.monthlyElectricity} : {})},
+      createdAt: new Date().toISOString(), isAdditional: false,
+    };
+    setPreviewHistory(prev => [...prev, entry]);
+    setPreviewActiveId(id);
+  };
 
   const runBackendIntakeCheck = useCallback(
     async (
@@ -943,8 +975,8 @@ export default function App() {
           uploadedCount={uploadedDocs.length}
           authUser={authUser}
           guestAccountType={guestAccountType}
-          analysisHistory={tenantOwner ? [] : analysisHistory}
-          onSelectHistoryEntry={handleSelectHistoryEntryFromHeader}
+          analysisHistory={tenantOwner ? (TENANT_UI_PREVIEW ? previewHistory : []) : analysisHistory}
+          onSelectHistoryEntry={tenantOwner && TENANT_UI_PREVIEW ? selectPreview : handleSelectHistoryEntryFromHeader}
           onViewSavedResults={handleViewSavedResults}
           onSelectAccountType={(nextType: UserAccountType) => {
             if (!authUser) return;
@@ -1009,9 +1041,12 @@ export default function App() {
                     onQuote={(value, notice) => {
                       if (!tenantOwner) return;
                       setEstimate({owner: tenantOwner, value, notice});
+                      if (TENANT_UI_PREVIEW) recordPreview(value);
                       handleNavigate('dashboard_preview');
                     }}
                     firebaseUid={authUser?.id ?? null}
+                    analysisHistory={tenantOwner && TENANT_UI_PREVIEW ? previewHistory : []}
+                    onSelectHistoryEntry={selectPreview}
                     accountType={effectiveAccountType}
                     uploadedDocs={uploadedDocs}
                     analysisTitle={analysisTitle}
@@ -1094,9 +1129,18 @@ export default function App() {
                   onCompleted={handleBe1Completed}
                 />
 
-                {currentPage === 'dashboard_preview' && tenantOwner && (
+                {currentPage === 'dashboard_preview' && tenantOwner && TENANT_UI_PREVIEW && previewActive && (
+                  <TenantMockDashboard uploadedDocs={[]} analysisTitle={previewActive.title}
+                    analysisRequest="" requestMemo={previewActive.memo} timeframe="all" focusArea="all"
+                    aidcSpecs={previewActive.aidcSpecs} analysisResult={previewActive.result}
+                    analysisHistory={previewHistory} activeHistoryId={previewActiveId} isTenant
+                    onSelectHistoryEntry={selectPreview} onDeleteHistoryEntry={deletePreview}
+                    onStartAdditionalAnalysis={() => {}} onNewAnalysis={() => handleNavigate('upload')}
+                    onEditRequest={() => handleNavigate('upload')} />
+                )}
+                {currentPage === 'dashboard_preview' && tenantOwner && (!TENANT_UI_PREVIEW || !previewActive) && (
                   <TenantDashboard key={tenantOwner} uid={authUser?.id ?? null}
-                    estimate={estimate?.owner === tenantOwner ? estimate : null}
+                    estimate={!TENANT_UI_PREVIEW && estimate?.owner === tenantOwner ? estimate : null}
                     onSelect={value => setEstimate({owner: tenantOwner, value, notice: '저장 당시의 견적입니다.'})}
                     onEdit={() => handleNavigate('upload')} />
                 )}
