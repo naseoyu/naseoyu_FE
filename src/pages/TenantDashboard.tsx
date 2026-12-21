@@ -1,3 +1,4 @@
+import { AnalysisCosts } from '../components/cost/AnalysisCosts';
 import React, { useEffect, useRef, useState } from 'react';
 import { formatWon, listQuotes, loadQuote, type QuoteHistory, type QuoteResult } from '../services/clientAnalysis';
 
@@ -84,16 +85,12 @@ export function TenantDashboard({ uid, estimate, onSelect, onEdit }: Props) {
           </dl>
         </section>
       </div>
-      {q.costItems?.length === 25 && <section className="rounded-xl bg-white p-6 border border-slate-200">
-        <h2 className="font-bold text-lg">사용 기간 원가 상세</h2>
-        <p className="text-sm my-2 text-slate-600">가동 이전 비용과 가산액은 제외합니다. 발전기 안전검사는 3년마다, 무부하운전은 매년 반영합니다.</p>
-        <dl className="grid gap-x-8 md:grid-cols-2 text-sm">
-          {q.costItems.map((item, index) => <div className="flex justify-between gap-2 border-b py-3" key={item.label}>
-            <dt>{index+1}. {item.label}</dt><dd className="tabular-nums">{currency(item.amount)}</dd>
-          </div>)}
-        </dl>
-        <div className="flex justify-between pt-4 font-semibold"><span>원가 합계</span><span>{currency(q.baseCost)}</span></div>
-      </section>}
+      {/* 견적 API는 기간 합계만 제공한다. 월별 가상 값은 생성하지 않는다. */}
+      {q.costItems?.length === 25 && <AnalysisCosts tenant key={JSON.stringify(specs)} start={specs.commencementDate} costs={{
+        periods: [{period:'사용 기간', actual:q.baseCost, approved_estimate:0, total:q.baseCost, included_items:25}],
+        items: q.costItems.map((item,i) => ({item_number:i+1, label:item.label,
+          cells:[{period:'사용 기간',value:item.amount,origin:'actual'}]})),
+      }}/>}
       <p role="status" className="text-sm text-slate-600">{estimate.notice}</p>
     </> : <p className="rounded-xl bg-white p-6">새 견적을 계산하거나 저장된 결과를 선택하세요.</p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}

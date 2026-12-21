@@ -1,4 +1,4 @@
-import {
+import type {
   ForecastCostItemMeta,
   ForecastCostRow,
   ForecastPeriodKey,
