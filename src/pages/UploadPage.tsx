@@ -1,4 +1,5 @@
 import { requestTenantQuote, listQuotes, saveQuote, listVirtualCenters, type VirtualCenter, type QuoteHistory } from '../services/clientAnalysis';
+import { TENANT_UI_PREVIEW } from '../services/mockTenant';
 import React, { useState, useRef } from 'react';
 import {
   ArrowRight,
@@ -397,6 +398,9 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
         </>}
 
+        {isTenant && TENANT_UI_PREVIEW && <div role="status" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <strong>UI 미리보기 (Mock)</strong> · 백엔드 연결 없이 화면을 테스트합니다. 센터 사양과 견적은 가상 예시이며 실제 분석·저장은 하지 않습니다.
+        </div>}
         {isTenant && <VirtualCenterSelector centers={centers} selected={aidcSpecs.dataCenterId}
           loading={centersLoading} error={centersError} onSelect={selectCenter}
           onRetry={() => setCenterRetry(n => n + 1)} />}
@@ -482,7 +486,7 @@ function TenantQuote({ specs, uid }: { specs: AidcProjectSpecs; uid: string | nu
   const [revision, refresh] = useState(0);
   const [historyError, setHistoryError] = useState('');
   React.useEffect(() => {
-    if (!uid) return;
+    if (!uid || TENANT_UI_PREVIEW) return;
     const controller = new AbortController();
     listQuotes(uid, controller.signal).then(items => {
       if (!controller.signal.aborted) { setHistory(items); setHistoryError(''); }
@@ -522,7 +526,7 @@ function QuoteForm({ specs, uid, saved }: { specs: AidcProjectSpecs; uid: string
       const response = await requestTenantQuote(specs, controller.signal, uid);
       if (controller.signal.aborted) return;
       setQuote(response.result.usageQuote);
-      if (uid) {
+      if (uid && !TENANT_UI_PREVIEW) {
         try {
           await saveQuote(uid, response, controller.signal);
           saved();
@@ -542,9 +546,10 @@ function QuoteForm({ specs, uid, saved }: { specs: AidcProjectSpecs; uid: string
     <section className="mb-6 rounded-xl bg-white p-6" aria-live="polite">
       <button type="button" disabled={busy} onClick={calculate}
         className="rounded-xl bg-blue-600 text-white px-5 py-3 disabled:opacity-50">
-        {busy ? '계산 중…' : '이용 요금 계산'}
+        {busy ? '계산 중…' : TENANT_UI_PREVIEW ? '예시 이용 요금 계산' : '이용 요금 계산'}
       </button>
       {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
+      {quote && TENANT_UI_PREVIEW && <p className="mt-3 text-sm font-semibold text-amber-800">예시 견적 · 실제 BE 계산 결과가 아닙니다.</p>}
       {quote?.dataCenterName && <p className="mt-4 text-sm font-semibold text-slate-700">{quote.dataCenterName} · 사용 IT {quote.requestedItKw?.toLocaleString('ko-KR')} kW · 배분 비중 {((quote.allocatedShare ?? 0) * 100).toFixed(3)}%</p>}
       {quote && <dl className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
         {Object.entries({원가: quote.baseCost, 마진: quote.markup, 총액: quote.totalFee, 월평균: quote.averageMonthlyFee})
