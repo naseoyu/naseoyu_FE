@@ -183,7 +183,11 @@ export async function requestPreview(
     });
   }
   form.append('specs', JSON.stringify(specsPayload(specs, datacenterName)));
-  const res = await fetch('/v1/intake/preview', { method: 'POST', headers: await operatorHeaders(), body: form, signal });
+  const standard = docs.some(d => /\.xlsx$/i.test(d.originalFileName || d.name));
+  if (standard && docs.length !== 1) {
+    throw new Be1RequestError(422, { error: '표준 XLSX는 단독으로 업로드하세요.', code: 'STANDARD_ONLY', details: [] });
+  }
+  const res = await fetch(standard ? '/v1/intake/standard-preview' : '/v1/intake/preview', { method: 'POST', headers: await operatorHeaders(), body: form, signal });
   return parse<Be1Preview>(res);
 }
 
@@ -334,10 +338,18 @@ export async function listVirtualCenters(signal: AbortSignal): Promise<VirtualCe
 }
 
 export type UsageQuote = {
+  usageMonths: number;
+  marginRate: string;
+  systemUnit: string;
+  fxKrwPerUsd: number;
+  utilization: number;
+  centerItCapacityMw?: number;
+  centerUtilityMw?: number;
   dataCenterId?: DataCenterId;
   dataCenterName?: string;
   requestedItKw?: number;
   allocatedShare?: number;
+  costItems?: { label: string; amount: number }[];
   baseCost: number;
   markup: number;
   totalFee: number;
@@ -378,7 +390,7 @@ export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortS
   const response = await post('quote', {
     dataCenterId, commencementDate, usageDuration, gpuSystemType, gpuCount, gpuSystems, storageCapacity, diaBandwidth, marginRate,
   }, token);
-  const result = await parse<{ usageQuote: UsageQuote }>(response);
+  const result = await parse<{ usageQuote: UsageQuote; executiveSummary: string }>(response);
   const { usageQuote } = result;
   if (!usageQuote || usageQuote.dataCenterId !== dataCenterId || ![usageQuote.baseCost, usageQuote.markup, usageQuote.totalFee, usageQuote.averageMonthlyFee]
       .every(Number.isSafeInteger)) throw new Error('견적 응답을 확인할 수 없습니다.');
@@ -415,4 +427,17 @@ export async function saveQuote(uid: string, quote: QuoteResult, signal: AbortSi
   await parse(await fetch('/v1/dashboard-history/' + id + '/revisions/1', {
     method: 'PUT', signal, headers: await historyHeaders(uid), body: JSON.stringify({ entry }),
   }));
+}
+
+// 저장 당시의 견적을 복원한다. 최신 단가로 다시 계산하지 않는다.
+export async function loadQuote(uid: string, id: string, signal: AbortSignal): Promise<QuoteResult> {
+  const saved = await parse<{ snapshot: { entry: QuoteResult } }>(
+    await fetch('/v1/dashboard-history/' + encodeURIComponent(id), {
+      headers: await historyHeaders(uid), cache: 'no-store', signal,
+    }));
+  const entry = saved?.snapshot?.entry;
+  const q = entry?.result?.usageQuote;
+  if (!entry?.aidcSpecs || !q || ![q.baseCost, q.markup, q.totalFee, q.averageMonthlyFee].every(Number.isSafeInteger))
+    throw new Error('저장된 이용 요금 결과가 없습니다.');
+  return { aidcSpecs: entry.aidcSpecs, result: entry.result };
 }

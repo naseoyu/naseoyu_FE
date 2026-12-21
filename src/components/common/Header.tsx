@@ -131,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="hidden sm:flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#2563EB] hover:bg-blue-700 rounded-[8px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>
-              {currentPage === 'dashboard_preview' ? '새 서류 업로드' : '분석 시작하기'}
+              {currentPage === 'dashboard_preview' ? ((authUser?.accountType ?? guestAccountType) === 'tenant' ? '견적 조건 변경' : '새 서류 업로드') : '분석 시작하기'}
             </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>

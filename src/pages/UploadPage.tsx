@@ -1,4 +1,4 @@
-import { requestTenantQuote, listQuotes, saveQuote, listVirtualCenters, type VirtualCenter, type QuoteHistory } from '../services/clientAnalysis';
+import { requestTenantQuote, saveQuote, listVirtualCenters, type VirtualCenter, type QuoteResult } from '../services/clientAnalysis';
 import React, { useState, useRef } from 'react';
 import {
   ArrowRight,
@@ -31,6 +31,7 @@ import { AnalysisRequestSection } from '../components/upload/AnalysisRequestSect
 import { UploadSecurityNotice } from '../components/upload/UploadSecurityNotice';
 
 interface UploadPageProps {
+  onQuote: (value: QuoteResult, notice: string) => void;
   firebaseUid: string | null;
   accountType?: UserAccountType | null;
   uploadedDocs: UploadedDataCenterDoc[];
@@ -61,6 +62,7 @@ interface UploadPageProps {
 }
 
 export const UploadPage: React.FC<UploadPageProps> = ({
+  onQuote,
   firebaseUid,
   accountType = null,
   uploadedDocs,
@@ -348,7 +350,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             {isTenant ? 'GPU·데이터센터 이용 요금 견적' : '분석할 데이터센터 서류와 요청 사항을 입력하세요'}
           </h1>
           <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            {isTenant ? '서류 없이 매월 1일 기준으로 이용 조건과 목표 마진율을 입력하세요.' : '여러 개의 PDF 자료를 함께 업로드하고 원하는 분석 기간·중점 비용 항목을 지정하면 AI가 조건에 맞춰 통합 분석합니다.'}
+            {isTenant ? '서류 없이 매월 1일 기준으로 이용 조건과 목표 마진율을 입력하세요.' : '구축자 25개 항목 표준 XLSX 한 개 또는 CSV·DOCX·PDF를 올리세요. XLSX는 시작일·기간·냉각 방식·감가상각 기간·회선 대역폭을 화면과 일치시켜 주세요.'}
           </p>
         </div>
 
@@ -364,7 +366,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.csv,.docx,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".xlsx,.pdf,.csv,.docx,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           multiple
           className="hidden"
           onChange={handleFileInput}
@@ -422,8 +424,8 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
         {/* 입력이 바뀌면 이전 견적과 진행 중인 요청을 함께 폐기한다. */}
         {isTenant ? (
-          selectedCenter && !centersLoading && !centersError && <TenantQuote
-            key={firebaseUid}
+          selectedCenter && !centersLoading && !centersError && <QuoteForm onQuote={onQuote}
+            key={JSON.stringify([firebaseUid, aidcSpecs])}
             uid={firebaseUid}
             specs={{
               ...aidcSpecs,
@@ -477,35 +479,9 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 };
 
 
-function TenantQuote({ specs, uid }: { specs: AidcProjectSpecs; uid: string | null }) {
-  const [history, setHistory] = useState<QuoteHistory[]>([]);
-  const [revision, refresh] = useState(0);
-  const [historyError, setHistoryError] = useState('');
-  React.useEffect(() => {
-    if (!uid) return;
-    const controller = new AbortController();
-    listQuotes(uid, controller.signal).then(items => {
-      if (!controller.signal.aborted) { setHistory(items); setHistoryError(''); }
-    }).catch(() => {
-      if (!controller.signal.aborted) setHistoryError('저장된 견적 목록을 불러오지 못했습니다.');
-    });
-    return () => controller.abort();
-  }, [uid, revision]);
-  return <>
-    <QuoteForm key={JSON.stringify(specs)} specs={specs} uid={uid} saved={() => refresh(n => n + 1)} />
-    {historyError && <p role="alert">{historyError}</p>}
-    {uid && history.length > 0 && <details className="mb-6 bg-white rounded-xl p-5">
-      <summary className="cursor-pointer">최근 견적 이력 ({history.length})</summary>
-      {history.map(item => <article key={item.historyId} className="mt-3 border-t pt-3 text-sm">
-        <strong>{item.title}</strong> · {new Date(item.createdAt).toLocaleString('ko-KR')}
-        <p>{item.executiveSummary}</p>
-      </article>)}
-    </details>}
-  </>;
-}
-
-function QuoteForm({ specs, uid, saved }: { specs: AidcProjectSpecs; uid: string | null; saved: () => void }) {
-  const [quote, setQuote] = useState<Awaited<ReturnType<typeof requestTenantQuote>>['result']['usageQuote'] | null>(null);
+function QuoteForm({ specs, uid, onQuote }: Pick<UploadPageProps, 'onQuote'> & {
+  specs: AidcProjectSpecs; uid: string | null;
+}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -517,19 +493,20 @@ function QuoteForm({ specs, uid, saved }: { specs: AidcProjectSpecs; uid: string
     pending.current = controller;
     setBusy(true);
     setError('');
-    setQuote(null);
+
     try {
       const response = await requestTenantQuote(specs, controller.signal, uid);
       if (controller.signal.aborted) return;
-      setQuote(response.result.usageQuote);
+      let notice = uid ? '회원 이력에 저장했습니다.' : '게스트 견적은 현재 화면을 종료하면 저장되지 않습니다.';
       if (uid) {
         try {
           await saveQuote(uid, response, controller.signal);
-          saved();
+
         } catch {
-          if (!controller.signal.aborted) setError('견적은 계산했지만 이력 저장을 확인하지 못했습니다.');
+          notice = '견적은 계산했지만 이력 저장을 확인하지 못했습니다.';
         }
       }
+      if (!controller.signal.aborted) onQuote(response, notice);
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '견적 요청 실패');
     } finally {
@@ -545,11 +522,6 @@ function QuoteForm({ specs, uid, saved }: { specs: AidcProjectSpecs; uid: string
         {busy ? '계산 중…' : '이용 요금 계산'}
       </button>
       {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
-      {quote?.dataCenterName && <p className="mt-4 text-sm font-semibold text-slate-700">{quote.dataCenterName} · 사용 IT {quote.requestedItKw?.toLocaleString('ko-KR')} kW · 배분 비중 {((quote.allocatedShare ?? 0) * 100).toFixed(3)}%</p>}
-      {quote && <dl className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {Object.entries({원가: quote.baseCost, 마진: quote.markup, 총액: quote.totalFee, 월평균: quote.averageMonthlyFee})
-          .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString('ko-KR')}원</dd></div>)}
-      </dl>}
     </section>
   );
 }

@@ -82,6 +82,16 @@ function toDashboardResult(saved: any): CustomAnalysisResult {
       summary: r.summary,
       metrics: m,
       estimatesApplied: applied,
+      // 원본 파일 경로 등 불필요한 메타데이터는 이력에 복사하지 않는다.
+      ...(r.metadata?.cost_structure?.per_period?.length && r.metadata?.items?.length ? {
+        costs: {
+          scopeTotals: r.metadata.cost_structure.scope_totals,
+          periods: r.metadata.cost_structure.per_period,
+          items: r.metadata.items.map(({item_number, label, cells}: any) => ({
+            item_number, label, cells: cells.map(({period, value, origin}: any) => ({period, value, origin})),
+          })),
+        },
+      } : {}),
     },
   };
 }

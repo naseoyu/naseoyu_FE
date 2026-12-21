@@ -1,3 +1,5 @@
+import { TenantDashboard } from './pages/TenantDashboard';
+import type { QuoteResult } from './services/clientAnalysis';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -211,56 +213,10 @@ export default function App() {
 
   const handleNavigate = (page: ServicePage) => {
     if (page === 'dashboard_preview') {
-      if (uploadedDocs.length === 0 && analysisHistory.length > 0) {
-        const latest = analysisHistory[analysisHistory.length - 1];
-        setUploadedDocs(latest.documents);
-        setAnalysisTitle(latest.title);
-        setRequestMemo(latest.memo);
-        setAnalysisRequest(latest.analysisRequest);
-        setTimeframe(latest.timeframe);
-        setFocusArea(latest.focusArea);
-        setAidcSpecs(latest.aidcSpecs);
-        setAnalysisResult(latest.result);
-        setActiveHistoryId(latest.id);
-      } else {
-        const docsToSave = uploadedDocs.length > 0 ? uploadedDocs : getDefaultDocs();
-        if (uploadedDocs.length === 0) {
-          setUploadedDocs(docsToSave);
-        }
-        const alreadyRecorded = analysisHistory.some(
-          (e) => e.id === activeHistoryId || e.runKey === analysisRunKey
-        );
-        if (!alreadyRecorded) {
-          setAnalysisHistory((prev) => {
-            if (prev.some((e) => e.runKey === analysisRunKey)) return prev;
-            const nextSequence =
-              prev.length > 0
-                ? Math.max(...prev.map((e) => e.sequenceNumber)) + 1
-                : 1;
-            const seqLabel = String(nextSequence).padStart(3, '0');
-            const resolvedTitle =
-              analysisTitle.trim() ||
-              (docsToSave[0]?.name
-                ? `${docsToSave[0].name} 분석`
-                : `데이터센터 비용 분석 #${seqLabel}`);
-            const entry: AnalysisHistoryEntry = {
-              id: `hist-${analysisRunKey}-${nextSequence}`,
-              runKey: analysisRunKey,
-              sequenceNumber: nextSequence,
-              title: resolvedTitle,
-              memo: requestMemo.trim(),
-              analysisRequest: analysisRequest.trim(),
-              timeframe,
-              focusArea,
-              aidcSpecs: { ...aidcSpecs },
-              documents: docsToSave.map((d) => ({ ...d })),
-              result: analysisResult,
-              createdAt: new Date().toISOString(),
-              isAdditional: false,
-            };
-            return [...prev, entry];
-          });
-        }
+      // 결과 탭 진입만으로 샘플 서류나 분석 이력을 만들지 않는다.
+      if (effectiveAccountType === 'operator' && !analysisResult) {
+        const latest = [...analysisHistory].reverse().find(e => e.result?.be1Report);
+        if (latest) handleSelectHistoryEntry(latest.id);
       }
     } else if (page === 'upload') {
       if (!authUser && !guestAccountType) {
@@ -667,6 +623,10 @@ export default function App() {
     ? (authUser.accountType ?? null)
     : guestAccountType;
 
+  const tenantOwner = effectiveAccountType === 'tenant' ? (authUser?.id ?? 'guest') : null;
+  const [estimate, setEstimate] = useState<{owner: string; value: QuoteResult; notice: string} | null>(null);
+  useEffect(() => { setEstimate(null); }, [tenantOwner]);
+
   const runBackendIntakeCheck = useCallback(
     async (
       docsToCheck: UploadedDataCenterDoc[] = uploadedDocs,
@@ -888,6 +848,7 @@ export default function App() {
   };
 
   const handleViewSavedResults = () => {
+    if (tenantOwner) return handleNavigate('dashboard_preview');
     if (analysisHistory.length > 0) {
       const target =
         analysisHistory.find((e) => e.id === activeHistoryId) ??
@@ -982,7 +943,7 @@ export default function App() {
           uploadedCount={uploadedDocs.length}
           authUser={authUser}
           guestAccountType={guestAccountType}
-          analysisHistory={analysisHistory}
+          analysisHistory={tenantOwner ? [] : analysisHistory}
           onSelectHistoryEntry={handleSelectHistoryEntryFromHeader}
           onViewSavedResults={handleViewSavedResults}
           onSelectAccountType={(nextType: UserAccountType) => {
@@ -1045,6 +1006,11 @@ export default function App() {
               <div className="flex-1">
                 {currentPage === 'upload' && (
                   <UploadPage
+                    onQuote={(value, notice) => {
+                      if (!tenantOwner) return;
+                      setEstimate({owner: tenantOwner, value, notice});
+                      handleNavigate('dashboard_preview');
+                    }}
                     firebaseUid={authUser?.id ?? null}
                     accountType={effectiveAccountType}
                     uploadedDocs={uploadedDocs}
@@ -1128,7 +1094,20 @@ export default function App() {
                   onCompleted={handleBe1Completed}
                 />
 
-                {currentPage === 'dashboard_preview' && (
+                {currentPage === 'dashboard_preview' && tenantOwner && (
+                  <TenantDashboard key={tenantOwner} uid={authUser?.id ?? null}
+                    estimate={estimate?.owner === tenantOwner ? estimate : null}
+                    onSelect={value => setEstimate({owner: tenantOwner, value, notice: '저장 당시의 견적입니다.'})}
+                    onEdit={() => handleNavigate('upload')} />
+                )}
+                {currentPage === 'dashboard_preview' && !tenantOwner && !analysisResult && (
+                  <section className="m-6 rounded-xl bg-white p-8">
+                    <h1 className="text-xl font-bold">비용 분석 결과</h1>
+                    <p className="my-4">완료된 분석이 없습니다. 입력 조건을 확인하고 분석을 시작하세요.</p>
+                    <button className="text-blue-700 font-semibold" onClick={() => handleNavigate('upload')}>분석 시작하기</button>
+                  </section>
+                )}
+                {currentPage === 'dashboard_preview' && !tenantOwner && analysisResult && (
                   <DashboardPreviewPage
                     uploadedDocs={activeDocs}
                     analysisTitle={analysisTitle}
