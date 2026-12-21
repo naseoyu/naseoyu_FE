@@ -18,7 +18,7 @@ export const CORE_COST_ITEMS: CoreCostItem[] = [
     id: 'cost-2',
     itemNumber: 2,
     name: '인터넷 전용 회선비',
-    category: '인터넷 전용 회선비',
+    category: '인터넷전용회선비',
     classification: 'fixed',
     description: '외부 고객·데이터셋과 데이터를 주고받는 전용 회선 요금입니다. (계약 대역폭 Gbps 기준 매월 발생)',
     status: 'entered',
