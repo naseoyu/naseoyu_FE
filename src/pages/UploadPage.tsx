@@ -338,7 +338,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             {isTenant ? 'GPU·데이터센터 이용 요금 견적' : '분석할 데이터센터 서류와 요청 사항을 입력하세요'}
           </h1>
           <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            {isTenant ? (TENANT_UI_PREVIEW ? '서류 없이 매월 1일 기준으로 이용 조건을 입력하세요.' : '서류 없이 매월 1일 기준으로 이용 조건과 원가 가산율을 입력하세요.') : '가상 A/B센터의 고정 사양으로 바로 시뮬레이션하거나, 실제 서류를 업로드해 맞춤 분석하세요.'}
+            {isTenant ? '서류 없이 매월 1일 기준으로 이용 조건을 입력하세요.' : '가상 A/B센터의 고정 사양으로 바로 시뮬레이션하거나, 실제 서류를 업로드해 맞춤 분석하세요.'}
           </p>
         </div>
 

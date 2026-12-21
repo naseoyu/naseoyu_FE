@@ -6,7 +6,7 @@
  */
 import { GPU_SYSTEM_CATALOG_BY_ID } from '../data/gpuSystemSpecsData';
 import { auth } from '../firebase';
-import { TENANT_UI_PREVIEW, mockVirtualCenters, mockTenantQuote, previewSupplierMarkup } from './mockTenant';
+import { TENANT_UI_PREVIEW, mockVirtualCenters, mockTenantQuote } from './mockTenant';
 import type { AidcProjectSpecs, DataCenterId, UploadedDataCenterDoc } from '../types';
 
 export interface Be1EstimatePeriod {
@@ -381,11 +381,11 @@ export async function requestTenantQuote(specs: AidcProjectSpecs, signal: AbortS
   validateRows(tenantSpecs);
   const { dataCenterId, commencementDate, usageDuration, gpuCount, storageCapacity, diaBandwidth } = tenantSpecs;
   if (dataCenterId !== "A" && dataCenterId !== "B") throw new Error("가상 데이터센터를 먼저 선택하세요.");
-  const marginRate = TENANT_UI_PREVIEW ? previewSupplierMarkup(dataCenterId) : tenantSpecs.marginRate;
+  const marginRate = '10'; // 기존 API와의 호환을 위한 고정 내부 공급자 가산율
   const gpuSystemType = modelId(tenantSpecs.gpuSystemType);
   const gpuSystems = specsPayload(tenantSpecs).gpuSystems;
   if (!commencementDate?.endsWith('-01') || !usageDuration || !gpuSystemType || !gpuCount ||
-      !storageCapacity || !diaBandwidth?.trim() || !marginRate?.trim()) {
+      !storageCapacity || !diaBandwidth?.trim()) {
     throw new Error('시작일은 매월 1일로 지정하고 이용 조건을 모두 입력하세요.');
   }
   if (TENANT_UI_PREVIEW) {
@@ -443,7 +443,7 @@ export async function saveQuote(uid: string, quote: QuoteResult, signal: AbortSi
   const now = Date.now();
   const entry = {
     id, runKey: now, sequenceNumber: now, createdAt: new Date(now).toISOString(),
-    title: `${quote.aidcSpecs.dataCenterId}센터 · ${quote.aidcSpecs.gpuSystemType} · ${quote.aidcSpecs.usageDuration} · ${quote.aidcSpecs.marginRate}%`,
+    title: `${quote.aidcSpecs.dataCenterId}센터 · ${quote.aidcSpecs.gpuSystemType} · ${quote.aidcSpecs.usageDuration}`,
     memo: '', analysisRequest: '', timeframe: 'all', focusArea: 'all', documents: [], ...quote,
   };
   await parse(await fetch('/v1/dashboard-history/' + id + '/revisions/1', {
