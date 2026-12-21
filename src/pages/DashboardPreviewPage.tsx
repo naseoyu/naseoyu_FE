@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { AnalysisCosts } from '../components/cost/AnalysisCosts';
 import {
   UploadedDataCenterDoc,
   CustomAnalysisResult,
@@ -68,12 +68,18 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
   onNewAnalysis,
   onEditRequest,
 }) => {
-  const [downloadNotice, setDownloadNotice] = useState(false);
+
   const [showAdditionalPanel, setShowAdditionalPanel] = useState(false);
 
   const handleDownloadReport = () => {
-    setDownloadNotice(true);
-    setTimeout(() => setDownloadNotice(false), 3000);
+    const report = analysisResult?.be1Report;
+    if (!report) return;
+    const content = [report.title, analysisResult.executiveSummary, ...report.blocks.map(b => b.text)].join('\n\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['\uFEFF', content], {type:'text/plain;charset=utf-8'}));
+    link.download = 'AIDC-' + report.analysisId + '.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
 
   const scrollToHistory = () => {
@@ -133,19 +139,6 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
           onDeleteEntry={onDeleteHistoryEntry}
         />
 
-        {/* Download Toast Notification */}
-        {downloadNotice && (
-          <div className="fixed bottom-6 right-6 z-50 p-4 rounded-[12px] bg-[#172033] text-white border border-slate-700 shadow-xl flex items-center gap-3 text-xs">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <div>
-              <p className="font-bold text-slate-100">보고서 내보내기 준비 완료</p>
-              <p className="text-slate-400">
-                [{primaryDocName.replace('.pdf', '')}_맞춤_비용_분석_보고서.pdf] 생성 완료
-              </p>
-            </div>
-          </div>
-        )}
-
         {/* AIDC Specs Summary (shown only when specs are entered) */}
         <AidcSpecsSummaryCard aidcSpecs={aidcSpecs} />
 
@@ -161,13 +154,15 @@ export const DashboardPreviewPage: React.FC<DashboardPreviewPageProps> = ({
         )}
 
         {/* 25-Item & 12-Item Annual Cost Forecast Tables & Bar Charts (Won / Eok) */}
-        <CostForecastSection
+        {analysisResult?.be1Report?.costs ? (
+          <AnalysisCosts key={activeHistoryId ?? analysisResult.generatedAt} start={aidcSpecs.commencementDate} costs={analysisResult.be1Report.costs} />
+        ) : analysisResult?.forecast25Data?.hasExtractedForecast ? <CostForecastSection
           extractedForecast={analysisResult?.forecast25Data}
           uploadedDocs={uploadedDocs}
           be1Report={analysisResult?.be1Report}
           monthlyElectricity={analysisResult?.monthlyElectricity}
           syncKey={`${activeHistoryId ?? 'none'}-${analysisResult?.generatedAt ?? ''}`}
-        />
+        /> : <p className="mb-6">저장된 결과에 비용 상세표가 없습니다. 요약과 보고서를 확인하세요.</p>}
 
         {/* Notice of Strict Data Integrity Policy */}
         <DataIntegrityNotice />

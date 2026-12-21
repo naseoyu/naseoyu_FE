@@ -132,7 +132,7 @@ export const EstimateReviewSection: React.FC<EstimateReviewSectionProps> = ({
       {/* 2. 누락값 선택 */}
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-bold text-[#172033]">2. 누락 항목 추정값 선택</h3>
+          <h3 className="text-xs font-bold text-[#172033]">2. 추정값 적용 여부</h3>
           {confirmed && blocking.length === 0 ? (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 shrink-0">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -143,7 +143,9 @@ export const EstimateReviewSection: React.FC<EstimateReviewSectionProps> = ({
           )}
         </div>
         <p className="text-xs text-slate-600 leading-relaxed">
-          업로드한 파일에서 일부 비용 항목이 확인되지 않았습니다. 기준 모델을 사용해 계산한 추정값을 분석에 포함할지 선택해 주세요.
+          {preview.files.some(file => file.kind === 'xlsx')
+            ? '단가·비율을 월 금액으로 환산한 값과 공란의 추천값은 선택해야 합계에 포함됩니다. 선택하지 않은 항목은 공란으로 남습니다.'
+            : '공란의 추천값을 분석에 포함할지 선택해 주세요.'}
         </p>
         <p className="text-[11px] text-slate-500">{preview.selection_rule}</p>
         {selectable.length === 0 && (

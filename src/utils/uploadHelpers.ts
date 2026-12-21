@@ -2,7 +2,7 @@ import { SAMPLE_DATA_CENTER_PRESETS } from '../data/costTaxonomyData';
 import type { UploadedDataCenterDoc } from '../types';
 
 // [BE1 연동] CSV · DOCX · PDF 업로드 허용 (BE1 /v1/intake/preview 가 실제 형식을 다시 검사)
-export const SUPPORTED_UPLOAD_RE = /\.(pdf|csv|docx)$/i;
+export const SUPPORTED_UPLOAD_RE = /\.(pdf|csv|docx|xlsx)$/i;
 
 export function formatFileSize(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -126,7 +126,7 @@ export async function parseUploadedFiles(
     const isSupported =
       SUPPORTED_UPLOAD_RE.test(file.name) || file.type === 'application/pdf';
     if (!isSupported) {
-      errors.push(`${file.name}: CSV, DOCX, PDF 형식만 업로드할 수 있습니다.`);
+      errors.push(`${file.name}: 표준 XLSX, CSV, DOCX, PDF 형식만 업로드할 수 있습니다.`);
       continue;
     }
 
@@ -158,7 +158,7 @@ export async function parseUploadedFiles(
       sourceType: matchedPreset ? 'preset_sample' : 'local_upload',
       documentSummary:
         matchedPreset?.summary ||
-        '사용자 로컬 등록 데이터센터 운영 및 비용 관련 PDF 문서',
+        '데이터센터 운영 및 비용 입력 문서',
       base64Data,
     });
   }

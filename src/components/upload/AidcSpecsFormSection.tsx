@@ -1,4 +1,5 @@
 import React from 'react';
+import { TENANT_UI_PREVIEW } from '../../services/mockTenant';
 import { Server } from 'lucide-react';
 import {
   GPU_SYSTEM_CATALOG_BY_ID,
@@ -656,7 +657,7 @@ export const AidcSpecsFormSection: React.FC<AidcSpecsFormSectionProps> = ({
         </div>
 
         {/* 6. 목표 마진율 입력 (GPU·센터 이용자 전용) */}
-        {isTenant && (
+        {isTenant && !TENANT_UI_PREVIEW && (
           <div>
             <label
               htmlFor="aidc-margin-rate"

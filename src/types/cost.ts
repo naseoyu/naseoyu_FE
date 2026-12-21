@@ -129,6 +129,11 @@ export interface Be1AnalysisReport {
   summary: string;
   metrics: Record<string, string | null>;
   estimatesApplied: string[];
+  costs?: {
+    scopeTotals?: Record<string, number>;
+    periods: {period: string; actual: number; approved_estimate: number; total: number; included_items: number}[];
+    items: {item_number: number; label: string; cells: {period: string; value: number | null; origin: string}[]}[];
+  };
 }
 
 // 대시보드 표시용 분석 결과 (BE1 Agent 결과를 MissingCostSelectionModal 에서 변환)

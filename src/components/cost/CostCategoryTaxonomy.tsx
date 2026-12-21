@@ -13,7 +13,7 @@ interface CostCategoryTaxonomyProps {
 
 const CATEGORY_ORDER = [
   '전력료',
-  '인터넷 전용 회선비',
+  '인터넷전용회선비',
   '수도광열비',
   '감가상각비',
   '인건비',
@@ -88,7 +88,7 @@ export const CostCategoryTaxonomy: React.FC<CostCategoryTaxonomyProps> = ({
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
               }`}
             >
-              {category === '인터넷 전용 회선비' ? '인터넷전용회선비' : category} ({count})
+              {category} ({count})
             </button>
           );
         })}
